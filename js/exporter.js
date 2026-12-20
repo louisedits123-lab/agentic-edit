@@ -15,6 +15,9 @@ export class ExportCancelled extends Error {
 }
 
 const SAMPLE_RATE = 48000;
+// Sound is mixed this many seconds at a time as the picture renders, so memory stays flat however long
+// the cut is. (Mixing a whole 15-minute timeline up front holds over a gigabyte.)
+const SOUND_WINDOW = 30;
 const AAC_URL = 'https://cdn.jsdelivr.net/npm/@mediabunny/aac-encoder@1.66.5/dist/bundles/mediabunny-aac-encoder.min.mjs';
 // Hands the thread back between batches of work so the page stays responsive. A message is used, not a
 // timer: timers run at most once a second in a background tab, which made an export crawl there, and
@@ -62,9 +65,35 @@ function partsSink() {
   return { writable, toBlob: (type) => new Blob(parts.map((x) => x.data), { type }) };
 }
 
+// Writes the video straight into a file the person chose (a file handle from the browser's "save as"
+// chooser), piece by piece as it is made, so a long video never piles up in memory.
+async function diskSink(handle) {
+  const stream = await handle.createWritable();
+  let end = 0, open = true;
+  const put = async (data, position) => {
+    await stream.write({ type: 'write', position, data });
+    end = Math.max(end, position + data.length);
+  };
+  return {
+    put,
+    writable: new WritableStream({ write: ({ data, position }) => put(data, position) }),
+    size: () => end,
+    async close() { if (open) { open = false; await stream.close(); } },
+    // Throws the half-written video away. A file that was there before stays as it was; the empty one the
+    // chooser made for a new name is removed.
+    async discard() {
+      if (!open) return;
+      open = false;
+      try { await stream.abort(); } catch { /* already closed */ }
+      try { if (handle.remove && (await handle.getFile()).size === 0) await handle.remove(); } catch { /* leave it */ }
+    },
+  };
+}
+
 // range: { from, to } in seconds renders just that part (the In to Out range); omit for the whole sequence.
 // size: { width, height } renders at another frame size (same shape as the sequence, or it letterboxes).
-export async function renderSequence({ quality = 'high', onProgress = () => {}, signal, range, size } = {}) {
+// file: a file handle to write the video into as it renders; without one the video comes back as a blob.
+export async function renderSequence({ quality = 'high', onProgress = () => {}, signal, range, size, file, soundWindow = SOUND_WINDOW } = {}) {
   const MB = await loadMB();
   if (!MB) throw new Error('The video encoder could not be loaded. Check your connection and try again.');
   if (typeof VideoEncoder === 'undefined') throw new Error('This browser cannot encode video. Open the editor in a current version of Chrome or Edge.');
@@ -103,7 +132,7 @@ export async function renderSequence({ quality = 'high', onProgress = () => {}, 
   const aOpts = { numberOfChannels: 2, sampleRate: SAMPLE_RATE, bitrate: 192000 };
   // Short videos are built in memory with the index up front. Longer ones are written in pieces.
   const long = duration > 150;
-  const sink = long ? partsSink() : null;
+  const sink = long && !file ? partsSink() : null;
   let format, vCodec, aCodec, ext, mime;
   if (await MB.canEncodeVideo('avc', vOpts)) {
     format = new MB.Mp4OutputFormat({ fastStart: long ? false : 'in-memory' });
@@ -119,6 +148,7 @@ export async function renderSequence({ quality = 'high', onProgress = () => {}, 
 
   // ----- source files -----
   const inputs = new Map();
+  const whole = new Map();    // files decoded whole for their sound, as a last resort
   const openInput = (id) => {
     if (!inputs.has(id)) {
       inputs.set(id, (async () => {
@@ -137,9 +167,10 @@ export async function renderSequence({ quality = 'high', onProgress = () => {}, 
   };
   const ready = (m) => m && rt.get(m.id) && rt.get(m.id).status === 'ready';
 
+  const disk = file ? await diskSink(file) : null;
   const output = new MB.Output({
     format,
-    target: long ? new MB.StreamTarget(sink.writable, { chunked: true, chunkSize: 8 * 1024 * 1024 }) : new MB.BufferTarget(),
+    target: long ? new MB.StreamTarget((disk || sink).writable, { chunked: true, chunkSize: 8 * 1024 * 1024 }) : new MB.BufferTarget(),
   });
   const canvas = document.createElement('canvas');
   canvas.width = W; canvas.height = H;
@@ -151,13 +182,12 @@ export async function renderSequence({ quality = 'high', onProgress = () => {}, 
   try {
     // ----- sound -----
     onProgress({ phase: 'Mixing sound', done: 0, total: N });
-    const mix = await mixAudio();
-    cancelled();
+    const heard = audibleClips();
     let audioSource = null;
-    if (mix && aCodec) {
+    if (heard.length && aCodec) {
       audioSource = new MB.AudioBufferSource({ codec: aCodec, bitrate: 192000 });
       output.addAudioTrack(audioSource);
-    } else if (mix && !aCodec) warn('noaudioenc', 'This browser cannot encode sound, so the file has no audio.');
+    } else if (heard.length && !aCodec) warn('noaudioenc', 'This browser cannot encode sound, so the file has no audio.');
 
     await output.start();
 
@@ -168,17 +198,22 @@ export async function renderSequence({ quality = 'high', onProgress = () => {}, 
         .map((c) => ({ c, f0: Math.round(c.start * fps), f1: Math.round((c.start + c.dur) * fps) }))
         .filter((x) => x.f1 > x.f0).sort((a, b) => a.f0 - b.f0),
     }));
-    const totalSamples = Math.min(mix ? mix.length : 0, Math.round(duration * SAMPLE_RATE));
-    let fed = 0;
+    const totalSamples = audioSource ? Math.round(duration * SAMPLE_RATE) : 0;
+    const WIN = Math.max(1, Math.round(soundWindow)) * SAMPLE_RATE;
+    let fed = 0, winAt = -1, win = null;   // win: the mixed stretch that holds sample `fed` (null = silence)
     const feedAudio = async (untilSample) => {
-      while (audioSource && fed < Math.min(untilSample, totalSamples)) {
-        const n = Math.min(SAMPLE_RATE, totalSamples - fed);
+      const stop = Math.min(untilSample, totalSamples);
+      while (fed < stop) {
+        const at = Math.floor(fed / WIN) * WIN;
+        if (at !== winAt) { win = await mixSound(heard, at, Math.min(WIN, totalSamples - at)); winAt = at; cancelled(); }
+        const n = Math.min(SAMPLE_RATE, at + WIN - fed, totalSamples - fed);
         const chunk = new AudioBuffer({ length: n, numberOfChannels: 2, sampleRate: SAMPLE_RATE });
-        for (let k = 0; k < 2; k++) chunk.copyToChannel(mix.getChannelData(k).subarray(fed, fed + n), k);
+        if (win) for (let k = 0; k < 2; k++) chunk.copyToChannel(win.getChannelData(k).subarray(fed - at, fed - at + n), k);
         await audioSource.add(chunk);
         fed += n;
       }
     };
+    await feedAudio(1);   // mixes the first stretch, so "Mixing sound" is what is on screen meanwhile
 
     for (let f = 0; f < N; f++) {
       cancelled();
@@ -204,10 +239,18 @@ export async function renderSequence({ quality = 'high', onProgress = () => {}, 
     await feedAudio(Infinity);
     onProgress({ phase: 'Finishing the file', done: N, total: N });
     await output.finalize();
-    const blob = long ? sink.toBlob(mime) : new Blob([output.target.buffer], { type: mime });
-    return { blob, ext, mime, warnings, frames: N, duration, videoCodec: vCodec, audioCodec: audioSource ? aCodec : null, width: W, height: H, fps };
+    let blob = null;
+    if (disk) {
+      if (!long) await disk.put(new Uint8Array(output.target.buffer), 0);
+      await disk.close();
+    } else blob = long ? sink.toBlob(mime) : new Blob([output.target.buffer], { type: mime });
+    return {
+      blob, file: disk ? file : null, size: disk ? disk.size() : blob.size,
+      ext, mime, warnings, frames: N, duration, videoCodec: vCodec, audioCodec: audioSource ? aCodec : null, width: W, height: H, fps,
+    };
   } catch (e) {
     try { await output.cancel(); } catch { /* already closed */ }
+    if (disk) await disk.discard();
     throw e;
   } finally {
     for (const r of readers) r.close();
@@ -271,30 +314,36 @@ export async function renderSequence({ quality = 'high', onProgress = () => {}, 
     };
   }
 
-  async function mixAudio() {
-    const clips = p.clips.filter((c) => {
+  // Clips that will be heard, in the files that are here.
+  function audibleClips() {
+    return p.clips.filter((c) => {
       const tr = trackOf(c), m = mediaOf(c);
-      return tr && tr.kind === 'audio' && audioTrackAudible(tr, p.tracks) && !c.mute && c.vol > 0 && !c.text && m && m.kind !== 'image';
+      if (!(tr && tr.kind === 'audio' && audioTrackAudible(tr, p.tracks) && !c.mute && c.vol > 0 && !c.text && m && m.kind !== 'image')) return false;
+      if (!ready(m)) { warn('off:' + c.mediaId, `“${m.name}” is offline, so its clips are silent in the export.`); return false; }
+      return true;
     });
-    if (!clips.length) return null;
-    const off = new OfflineAudioContext(2, Math.ceil(duration * SAMPLE_RATE) + 1, SAMPLE_RATE);
-    const whole = new Map();
+  }
+
+  // Mixes samples [s0, s0 + n) of the sequence. Null means silence.
+  async function mixSound(clips, s0, n) {
+    const t0 = s0 / SAMPLE_RATE, t1 = (s0 + n) / SAMPLE_RATE;
+    const off = new OfflineAudioContext(2, n, SAMPLE_RATE);
     let any = false;
     for (const c of clips) {
+      const a = Math.max(c.start, t0), b = Math.min(c.start + c.dur, t1);
+      const len = b - a;
+      if (len < 1 / SAMPLE_RATE) continue;
       cancelled();
       const m = mediaOf(c);
-      if (!ready(m)) { warn('off:' + c.mediaId, `“${m.name}” is offline, so its clips are silent in the export.`); continue; }
+      const from = c.in + (a - c.start);   // where this stretch starts in the file
       let part = null;
       const info = await openInput(m.id);
       if (info.at && info.aOk) {
-        try { part = await decodeRange(info.at, c.in, c.in + c.dur); } catch (e) { console.warn('Audio decode failed', m.name, e); }
+        try { part = await decodeRange(info.at, from, from + len); } catch (e) { console.warn('Audio decode failed', m.name, e); }
       }
       if (!part) {
-        if (!whole.has(m.id)) {
-          whole.set(m.id, exportBlob(m.id).arrayBuffer().then((ab) => off.decodeAudioData(ab)).catch(() => null));
-        }
-        const buf = await whole.get(m.id);
-        if (buf) part = { buffer: buf, offset: c.in };
+        const buf = await wholeSound(m);
+        if (buf) part = { buffer: buf, at: 0 };
       }
       if (!part) { warn('aud:' + m.id, `The sound of “${m.name}” could not be decoded, so it is silent in the export.`); continue; }
       const node = off.createBufferSource();
@@ -302,36 +351,45 @@ export async function renderSequence({ quality = 'high', onProgress = () => {}, 
       const gain = off.createGain();
       gain.gain.value = c.vol;
       node.connect(gain).connect(off.destination);
-      node.start(c.start, part.offset, c.dur);
+      // The buffer's first sample sits at file time part.at: usually just before `from`, so play from
+      // inside it. Passing the exact offset keeps one stretch's end in step with the next one's start.
+      const lead = part.at - from;
+      if (lead > 0) { if (len - lead > 0) node.start(a - t0 + lead, 0, len - lead); }
+      else node.start(a - t0, -lead, len);
       any = true;
       await pause();
     }
     return any ? off.startRendering() : null;
   }
 
-  // Decodes [t0, t1) of an audio track into one buffer whose first sample is at t0.
+  // Last resort for a file whose sound the decoder API cannot read: decode all of it with the browser's
+  // audio decoder. Only for files small enough to hold in memory.
+  function wholeSound(m) {
+    if (!whole.has(m.id)) {
+      const blob = exportBlob(m.id);
+      whole.set(m.id, blob.size > 400e6 ? Promise.resolve(null)
+        : blob.arrayBuffer().then((ab) => new OfflineAudioContext(2, 1, SAMPLE_RATE).decodeAudioData(ab)).catch(() => null));
+    }
+    return whole.get(m.id);
+  }
+
+  // Decodes the part of an audio track that covers [t0, t1). `at` is the file time of the first sample.
   async function decodeRange(track, t0, t1) {
     const sink = new MB.AudioBufferSink(track);
     const chunks = [];
-    let total = 0, sr = 0, ch = 1, firstTs = null;
+    let total = 0, sr = 0, ch = 1, at = null;
     for await (const w of sink.buffers(t0, t1)) {
-      if (firstTs === null) { firstTs = w.timestamp; sr = w.buffer.sampleRate; ch = Math.min(2, w.buffer.numberOfChannels); }
+      if (at === null) { at = w.timestamp; sr = w.buffer.sampleRate; ch = Math.min(2, w.buffer.numberOfChannels); }
       chunks.push(w.buffer);
       total += w.buffer.length;
     }
     if (!chunks.length) return null;
-    const lead = Math.round((firstTs - t0) * sr);
-    const len = Math.max(1, total + lead);
-    const out = new AudioBuffer({ length: len, numberOfChannels: ch, sampleRate: sr });
-    let pos = lead;
+    const out = new AudioBuffer({ length: total, numberOfChannels: ch, sampleRate: sr });
+    let pos = 0;
     for (const b of chunks) {
-      for (let k = 0; k < ch; k++) {
-        const data = b.getChannelData(Math.min(k, b.numberOfChannels - 1));
-        if (pos >= 0) { if (pos < len) out.copyToChannel(data, k, pos); }
-        else if (pos + data.length > 0) out.copyToChannel(data.subarray(-pos), k, 0);
-      }
+      for (let k = 0; k < ch; k++) out.copyToChannel(b.getChannelData(Math.min(k, b.numberOfChannels - 1)), k, pos);
       pos += b.length;
     }
-    return { buffer: out, offset: 0 };
+    return { buffer: out, at };
   }
 }

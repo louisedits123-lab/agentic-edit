@@ -178,4 +178,21 @@ export async function saveFile(filename, data) {
     return 'unavailable';
   }
 }
+// ---------- choosing where a file is saved ----------
+// Chrome and Edge can ask for a folder and a name up front and hand back the file to write into. Other
+// browsers, and a page shown inside another site, cannot: the video is then built first and downloaded.
+export const canPickSaveFile = () => !inClaude() && typeof window.showSaveFilePicker === 'function';
+// Resolves to a file handle, 'cancelled' (the chooser was closed), or null (not possible in this view).
+// The browser reopens the chooser in the folder used last time.
+export async function pickSaveFile(suggestedName, description, accept) {
+  if (!canPickSaveFile()) return null;
+  try {
+    return await window.showSaveFilePicker({ id: 'cutroom-export', startIn: 'videos', suggestedName, types: [{ description, accept }] });
+  } catch (e) {
+    if (e && e.name === 'AbortError') return 'cancelled';
+    console.warn('The folder chooser is not available here', e);
+    return null;
+  }
+}
+
 export const safeName = (s) => (String(s || 'cut').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'cut');

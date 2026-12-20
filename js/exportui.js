@@ -3,12 +3,12 @@
 // then shows progress, and at the end the finished video with a Save button.
 
 import { state, on, tc, seqDuration } from './store.js';
-import { rt, isPreviewCopy } from './media.js';
+import { rt, isPreviewCopy, loadMB } from './media.js';
 import { pause, audioTrackAudible } from './player.js';
 import { markedRange } from './trims.js';
 import { run } from './commands.js';
 import { renderSequence, ExportCancelled } from './exporter.js';
-import { openModal, toast, saveFile, safeName, h } from './ui.js';
+import { openModal, toast, saveFile, safeName, canPickSaveFile, pickSaveFile, h } from './ui.js';
 import { trapFocus } from './shortcuts.js';
 
 // The exporter's own numbers, repeated here to estimate before rendering: bits per pixel for each
@@ -104,6 +104,10 @@ export function openExportDialog() {
   const sizes = sizeChoices(seq);
   let stage = 'settings';   // 'settings' | 'rendering' | 'done' | 'error'
   let abort = null, ticker = 0, url = null, video = null, saved = false;
+  // Where the browser can ask for a folder, Export asks first and the video is written there as it renders.
+  const toFolder = canPickSaveFile();
+  let outExt = 'mp4';   // what this browser will write, found out before the chooser opens
+  if (toFolder) loadMB().then((MB) => MB && MB.canEncodeVideo('avc', { width: 1280, height: 720, bitrate: 4e6 })).then((ok) => { if (ok === false) outExt = 'webm'; }).catch(() => {});
 
   const button = (id, label, title, onclick, primary) => h('button', { type: 'button', id, class: primary ? 'primary-btn' : 'ghost-btn', text: label, title, onclick });
 
@@ -138,6 +142,8 @@ export function openExportDialog() {
   const form = h('div', { class: 'export-form' },
     h('label', { for: 'export-name', text: 'File name' }), h('div', { class: 'export-name' }, nameInput, h('span', { class: 'export-ext', text: '.mp4' })),
     h('span', { class: 'export-lbl', text: 'Format' }), h('div', {}, h('div', { id: 'export-format', text: 'MP4 (H.264 + AAC)' }), h('div', { class: 'export-note', text: 'A browser that cannot write MP4 saves WebM instead.' })),
+    toFolder ? h('span', { class: 'export-lbl', text: 'Save to' }) : null,
+    toFolder ? h('div', { class: 'export-note', id: 'export-where', text: 'Export asks for a folder first, then writes the video there as it renders. It opens in the folder you used last time.' }) : null,
     h('label', { for: 'export-size', text: 'Frame size' }), sizeSel,
     h('span', { class: 'export-lbl', id: 'export-quality-lbl', text: 'Quality' }),
     h('div', { class: 'export-quality', id: 'export-quality', role: 'radiogroup', 'aria-labelledby': 'export-quality-lbl' }, qualities.map((q) => q.row)));
@@ -218,7 +224,7 @@ export function openExportDialog() {
       warn('previews', `${n > 1 ? `${n} files are still preview copies` : '1 file is still a preview copy'}, so the picture is lower quality: ${some(info.previews.map((m) => m.name))}.`,
         link('export-attach', 'Attach originals…', 'Choose the original files. They attach by name.'));
     }
-    if (info.duration > LONG) warn('long', 'This is longer than 20 minutes. The whole file is built in memory, so close other heavy tabs first.');
+    if (info.duration > LONG && !toFolder) warn('long', 'This is longer than 20 minutes. The whole file is built in memory, so close other heavy tabs first.');
     if (info.hidden.length || info.muted.length) {
       const parts = [];
       if (info.hidden.length) parts.push(`hidden video track${info.hidden.length > 1 ? 's' : ''} ${info.hidden.map((t) => t.name).join(', ')}`);
@@ -246,6 +252,14 @@ export function openExportDialog() {
   async function start() {
     const { marks, size, quality } = chosen();
     const base = safeName(nameInput.value);
+    let file = null;
+    if (toFolder) {
+      startBtn.disabled = true;
+      const picked = await pickSaveFile(`${base}.${outExt}`, outExt === 'mp4' ? 'MP4 video' : 'WebM video', outExt === 'mp4' ? { 'video/mp4': ['.mp4'] } : { 'video/webm': ['.webm'] });
+      startBtn.disabled = false;
+      if (modal.closed || picked === 'cancelled') return;   // chooser closed: stay on the settings
+      file = picked;   // null where the chooser is blocked: the video is built first, then saved
+    }
     stage = 'rendering';
     modal.dismissable = false;
     rangeSel.disabled = true;
@@ -292,8 +306,9 @@ export function openExportDialog() {
         quality: quality.value, signal: abort.signal, onProgress,
         range: marks ? { from: marks[0], to: marks[1] } : undefined,
         size: size.value === 'match' ? undefined : { width: size.w, height: size.h },
+        file,
       });
-      if (!modal.closed) showDone(res, `${base}.${res.ext}`, (performance.now() - t0) / 1000);
+      if (!modal.closed) await showDone(res, res.file ? res.file.name : `${base}.${res.ext}`, (performance.now() - t0) / 1000);
     } catch (e) {
       if (modal.closed) return;
       if (e instanceof ExportCancelled) { showSettings(); toast('Export cancelled'); } else { console.warn('Export failed', e); showError(e); }
@@ -303,26 +318,42 @@ export function openExportDialog() {
     }
   }
 
-  function showDone(res, filename, secs) {
+  async function showDone(res, filename, secs) {
     stage = 'done';
-    url = URL.createObjectURL(res.blob);
-    video = h('video', { class: 'export-result', id: 'export-video', controls: true, playsInline: true, src: url, 'aria-label': 'The exported video' });
-    picture.replaceChildren(video);
+    const onDisk = !!res.file;   // already written into the folder the person chose
+    let made = res.blob;
+    if (onDisk) { try { made = await res.file.getFile(); } catch { made = null; } }
+    if (modal.closed) return;
+    if (made) {
+      url = URL.createObjectURL(made);
+      video = h('video', { class: 'export-result', id: 'export-video', controls: true, playsInline: true, src: url, 'aria-label': 'The exported video' });
+      picture.replaceChildren(video);
+    }
     const sound = res.audioCodec ? CODECS[res.audioCodec] || res.audioCodec : 'no sound';
     const facts = [
       ['Name', filename],
       ['Format', `${res.ext.toUpperCase()} (${CODECS[res.videoCodec] || res.videoCodec} + ${sound})`],
-      ['Size', sizeText(res.blob.size)],
+      ['Size', sizeText(res.size)],
       ['Frame size', `${res.width}×${res.height} · ${res.fps} fps`],
       ['Length', tc(res.duration, res.fps)],
       ['Time taken', secs < 60 ? `${secs < 10 ? secs.toFixed(1) : Math.round(secs)} s` : `${Math.floor(secs / 60)} min ${Math.round(secs % 60)} s`],
     ];
     const notes = res.warnings.slice();
     if (res.ext !== 'mp4') notes.push('This browser could not write MP4, so the file is WebM. Chrome and Edge on a computer write MP4.');
+    if (onDisk && !filename.toLowerCase().endsWith('.' + res.ext)) notes.push(`The file holds ${res.ext.toUpperCase()} video. Rename it to end in .${res.ext} so other apps open it.`);
     right.replaceChildren(
       h('div', { class: 'export-done' }, h('span', { class: 'export-done-icon', html: DONE }), h('strong', { text: 'Export finished' })),
       h('dl', { class: 'export-facts-list', id: 'export-file' }, facts.flatMap(([k, v]) => [h('dt', { text: k }), h('dd', { text: v })])),
       notes.length ? h('ul', { class: 'export-warnings', id: 'export-notes' }, notes.map((text) => h('li', { class: 'export-warn' }, h('span', { class: 'export-warn-icon', html: WARN }), h('span', { text })))) : null);
+    if (onDisk) {
+      saved = true;
+      modal.dismissable = true;
+      summary.textContent = `Saved as “${filename}” in the folder you chose.`;
+      const close = button('export-close', 'Close', 'Close the export dialog', () => modal.close(), true);
+      buttons.replaceChildren(close);
+      close.focus();
+      return;
+    }
     summary.textContent = 'The video is ready. Save it to keep it.';
     const saveBtn = button('export-save', 'Save video', `Save ${filename}`, async () => {
       saveBtn.disabled = true;

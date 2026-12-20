@@ -47,6 +47,9 @@ export async function importFiles(files) {
     if (!kind) { skipped.push(file.name); continue; }
     if (file.size > KEEP_MAX) big++;
     const same = (m) => m.name.toLowerCase() === file.name.toLowerCase();
+    // A file of this name that is still loading (a preview copy arriving with the page) decides what this
+    // file is for: its original, or something new. Wait for it rather than import a double.
+    await settled((m) => same(m) || isOwnCopy(m, file));
     // A preview copy published with the page is swapped for the original when it is imported.
     const proxy = state.project.media.find((m) => m.proxy && same(m) && !rt.get(m.id)?.full && rt.get(m.id)?.status === 'ready');
     if (proxy) {
@@ -75,6 +78,14 @@ export async function importFiles(files) {
 const isOwnCopy = (m, file) => !!m.src && m.src.split('/').pop().toLowerCase() === String(file.name || '').toLowerCase();
 const isOriginalFor = (m, file) => !!m.proxy && !isOwnCopy(m, file);
 
+// Resolves once no media entry that matches is still loading (or after a minute).
+async function settled(match) {
+  for (let i = 0; i < 600; i++) {
+    if (!state.project.media.some((m) => match(m) && rt.get(m.id)?.status === 'loading')) return;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+}
+
 // Connects a blob to a media entry: probes it, makes a thumbnail, starts the waveform.
 // `original` marks a file added by hand as the full-quality original of a preview-copy entry.
 async function attach(m, blob, fillMeta, original = false, byHand = fillMeta) {
@@ -95,6 +106,7 @@ async function attach(m, blob, fillMeta, original = false, byHand = fillMeta) {
         m.duration = info.duration;
         m.width = info.width; m.height = info.height;
         m.hasAudio = info.hasAudio;
+        if (info.fps > 0) m.fps = Math.round(info.fps * 1000) / 1000;
         if (m.kind === 'video' && !info.hasVideo) m.kind = 'audio';
       }
       r.thumb = info.thumb;
@@ -132,7 +144,7 @@ export async function attachOriginal(m, blob) {
 }
 
 async function probe(m, r) {
-  const out = { duration: 0, width: 0, height: 0, hasAudio: false, hasVideo: false, thumb: null, playable: true };
+  const out = { duration: 0, width: 0, height: 0, hasAudio: false, hasVideo: false, thumb: null, playable: true, fps: 0 };
   let parsed = false;
   const MB = await loadMB();
   if (MB) {
@@ -143,6 +155,8 @@ async function probe(m, r) {
       out.duration = await input.computeDuration();
       out.hasVideo = !!vt; out.hasAudio = !!at;
       if (vt) { out.width = await vt.getDisplayWidth(); out.height = await vt.getDisplayHeight(); }
+      // The frame rate, from the first packets: a new sequence takes it from the first clip.
+      if (vt) { try { out.fps = (await vt.computePacketStats(50)).averagePacketRate || 0; } catch { /* not known */ } }
       parsed = out.duration > 0 && (out.hasVideo || out.hasAudio);
       input.dispose();
     } catch (e) { /* fall through to the media element */ }
@@ -305,6 +319,7 @@ export async function restoreMedia() {
     // Imported files, and files added by hand where the page's own copy is not there, come from the local cache.
     const rec = await cacheGet(m.id);
     if (mine !== epoch) return;
+    if (rt.get(m.id)?.blob) return;   // a file was added by hand while the cache was being read: that one wins
     if (rec?.blob) {
       const r = { status: 'ready', blob: rec.blob, url: URL.createObjectURL(rec.blob), thumb: rec.thumb || null, peaks: rec.peaks || null, peaksRate: PEAK_RATE, img: null, note: '', full: null };
       if (m.kind === 'image') {

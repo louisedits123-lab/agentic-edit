@@ -294,16 +294,26 @@ export function targetTracks(m, trackId) {
 }
 export const placedLength = (m) => (m.kind === 'image' ? q(5) : mediaLength(m));
 
-// The first video on an empty timeline sets the frame shape, as a new sequence would.
+// The first video on an empty timeline sets the frame shape and frame rate, as a new sequence would.
+const SEQ_RATES = [24, 25, 30, 50, 60];
 function matchSequence(m) {
   if (P().clips.length || m.kind !== 'video' || !m.width || !m.height) return;
   const seq = P().seq;
+  const changed = [];
   const r = m.width / m.height;
-  if (Math.abs(r - seq.width / seq.height) < 0.02) return;
-  const presets = [[1080, 1920], [1080, 1350], [1080, 1080], [1920, 1080]];
-  const pick = presets.find(([w, h]) => Math.abs(w / h - r) < 0.02) || [Math.min(4096, m.width) & ~1, Math.min(4096, m.height) & ~1];
-  seq.width = pick[0]; seq.height = pick[1];
-  emit('notice', `Frame size set to ${pick[0]}×${pick[1]} to match your first clip. You can change it with nothing selected.`);
+  if (Math.abs(r - seq.width / seq.height) >= 0.02) {
+    const presets = [[1080, 1920], [1080, 1350], [1080, 1080], [1920, 1080]];
+    const pick = presets.find(([w, h]) => Math.abs(w / h - r) < 0.02) || [Math.min(4096, m.width) & ~1, Math.min(4096, m.height) & ~1];
+    seq.width = pick[0]; seq.height = pick[1];
+    changed.push(`frame size ${pick[0]}×${pick[1]}`);
+  }
+  // 23.976 counts as 24, 29.97 as 30, 59.94 as 60: the nearest rate the sequence can have.
+  const rate = m.fps > 0 ? SEQ_RATES.reduce((best, f) => (Math.abs(f - m.fps) < Math.abs(best - m.fps) ? f : best)) : 0;
+  if (rate && Math.abs(rate - m.fps) < 0.6 && rate !== seq.fps) {
+    setFrameRate(rate);
+    changed.push(`${rate} fps`);
+  }
+  if (changed.length) emit('notice', `Sequence set to ${changed.join(' and ')} to match your first clip. Change it in Effect Controls with nothing selected.`);
 }
 
 // Places a media item at `start` on (or beside) the given track. Returns the new clip ids.
