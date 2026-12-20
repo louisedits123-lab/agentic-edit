@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cutroom timeline editor</title>
+<meta name="claude:search" content="Cutroom is a browser video editor laid out like a desktop non-linear editor: Source and Program monitors, a Project panel, a tools palette, a multi-track timeline and audio meters. Import video, audio and images, cut, trim, ripple, slip and slide clips, add text with a typewriter reveal, then export an MP4. Dark grey interface with a blue playhead. Also called a timeline editor, rough cut editor or video cutter.">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/timeline.css">
+<link rel="stylesheet" href="css/monitors.css">
+<link rel="stylesheet" href="css/effects.css">
+<link rel="stylesheet" href="css/project.css">
+<link rel="stylesheet" href="css/menus.css">
+<!-- Lets the optional AAC encoder add-on find the Mediabunny library it extends. -->
+<script type="importmap">
+{ "imports": { "mediabunny": "https://cdn.jsdelivr.net/npm/mediabunny@1.66.5/dist/bundles/mediabunny.min.mjs" } }
+</script>
+</head>
+<body>
+
+<header class="menubar" id="menubar">
+  <div class="brand" aria-label="Cutroom">
+    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M3 5h18v3H3zM3 10h8v9H3zM13 10h8v9h-8z" fill="currentColor"/><path d="M12 2v20" stroke="var(--accent)" stroke-width="2"/></svg>
+    <span>Cutroom</span>
+  </div>
+  <nav id="menus" class="menus" aria-label="Menu bar"></nav>
+  <div class="menubar-fill"></div>
+  <input id="project-name" class="project-name" type="text" spellcheck="false" autocomplete="off" aria-label="Project name" maxlength="80">
+  <span id="save-state" class="save-state" aria-live="polite"></span>
+  <button id="btn-export" class="primary-btn" type="button" title="Export video">Export</button>
+</header>
+
+<div id="banner" class="banner" hidden></div>
+
+<main class="workspace" id="workspace">
+  <div class="ws-top" id="ws-top">
+    <section class="panel" id="panel-source" data-panel="source" aria-label="Source monitor and Effect Controls">
+      <header class="panel-tabs" role="tablist">
+        <button class="tab on" type="button" role="tab" id="tab-source" data-tab="source" aria-selected="true">Source: <span id="source-name">(no clip)</span></button>
+        <button class="tab" type="button" role="tab" id="tab-effects" data-tab="effects" aria-selected="false">Effect Controls</button>
+      </header>
+      <div class="panel-body" id="source-body" role="tabpanel" aria-labelledby="tab-source"></div>
+      <div class="panel-body" id="effects-body" role="tabpanel" aria-labelledby="tab-effects" hidden></div>
+    </section>
+    <div class="split split-v" id="split-top" role="separator" aria-orientation="vertical" aria-label="Resize monitors" tabindex="0"></div>
+    <section class="panel" id="panel-program" data-panel="program" aria-label="Program monitor">
+      <header class="panel-tabs"><span class="tab on">Program: <span id="program-name"></span></span></header>
+      <div class="panel-body" id="program-body"></div>
+    </section>
+  </div>
+  <div class="split split-h" id="split-main" role="separator" aria-orientation="horizontal" aria-label="Resize timeline" tabindex="0"></div>
+  <div class="ws-bottom" id="ws-bottom">
+    <section class="panel" id="panel-project" data-panel="project" aria-label="Project">
+      <header class="panel-tabs"><span class="tab on">Project: <span id="project-title"></span></span></header>
+      <div class="panel-body" id="project-body"></div>
+    </section>
+    <div class="split split-v" id="split-bottom" role="separator" aria-orientation="vertical" aria-label="Resize project panel" tabindex="0"></div>
+    <section class="panel" id="timeline" data-panel="timeline" aria-label="Timeline"></section>
+  </div>
+</main>
+
+<input id="file-media" type="file" multiple accept="video/*,audio/*,image/*,.mp4,.mov,.m4v,.webm,.mkv,.mp3,.wav,.m4a,.aac,.ogg,.png,.jpg,.jpeg,.webp,.gif" hidden>
+<input id="file-project" type="file" accept=".json,application/json" hidden>
+
+<div id="drop-veil" class="drop-veil" hidden><div>Drop files to import</div></div>
+<div id="ctx-menu" class="ctx-menu" role="menu" hidden></div>
+<div id="modal-root"></div>
+<div id="toasts" class="toasts" aria-live="polite"></div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

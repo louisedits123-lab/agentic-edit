@@ -1,0 +1,162 @@
+/* The application chrome: menu bar (menu-), keyboard shortcuts sheet (keys-), audio meters (meter-)
+   and export dialog (export-). */
+
+/* ---------- menu bar ---------- */
+.menu-bar { align-self: stretch; align-items: stretch; overflow-x: auto; scrollbar-width: none; }
+.menu-bar::-webkit-scrollbar { display: none; }
+.menu-title {
+  flex: none; padding: 0 9px; border: 0; background: transparent; color: var(--text); font: inherit;
+  white-space: nowrap; cursor: default;
+}
+.menu-title:hover { background: color-mix(in srgb, var(--text) 7%, var(--raised)); }
+.menu-title[aria-expanded="true"] { background: color-mix(in srgb, var(--text) 15%, var(--raised)); }
+.menu-title:focus { outline: none; }
+/* The ring is for a title that holds the keyboard with its menu closed; an open menu already shows where you are. */
+.menu-title:focus-visible:not([aria-expanded="true"]) { box-shadow: inset 0 0 0 2px var(--accent); }
+
+.menu-drop {
+  position: fixed; z-index: 85; min-width: 236px; max-width: calc(100vw - 8px); padding: 4px 0;
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--muted) transparent;
+  background: var(--raised); border: 1px solid var(--ink); border-radius: 0 0 6px 6px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5); outline: none;
+}
+.menu-item {
+  display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; align-items: center; column-gap: 8px;
+  width: 100%; height: 24px; padding: 0 12px 0 8px; border: 0; background: transparent; color: var(--text);
+  font: inherit; text-align: left; white-space: nowrap; cursor: default;
+}
+.menu-item:focus { background: var(--accent); color: var(--accent-ink); outline: none; }
+.menu-item:disabled { color: var(--muted); opacity: 0.5; }
+.menu-check { display: grid; place-items: center; height: 14px; }
+.menu-check svg { width: 13px; height: 13px; }
+.menu-label { overflow: hidden; text-overflow: ellipsis; }
+.menu-key { margin-left: 28px; font: inherit; color: var(--muted); text-align: right; }
+.menu-item:focus .menu-key { color: inherit; opacity: 0.85; }
+.menu-sep { height: 1px; margin: 4px 0; background: var(--line); }
+
+/* ---------- dialogs shared by the shortcuts sheet and the export dialog ---------- */
+.modal.keys-dialog, .modal.export-dialog { padding: 0; gap: 0; border-radius: 8px; outline: none; }
+.keys-dialog h3, .export-dialog h3 {
+  flex: none; padding: 11px 16px; font-size: 13.5px; font-weight: 600; font-stretch: normal; letter-spacing: 0;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+/* ---------- keyboard shortcuts sheet ---------- */
+.modal.keys-dialog { width: min(1180px, 100%); height: min(828px, 100%); overflow: hidden; }
+.keys-dialog .modal-body { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+.keys-dialog .modal-actions { flex: none; padding: 10px 16px; border-top: 1px solid var(--line); }
+.keys-sheet { display: flex; flex-direction: column; min-height: 0; }
+.keys-bar { flex: none; display: flex; align-items: center; gap: 12px; padding: 0 16px 11px; border-bottom: 1px solid var(--line); }
+.keys-search {
+  flex: 0 1 300px; min-width: 0; height: 28px; padding: 0 9px; background: var(--ink); color: var(--text);
+  border: 1px solid var(--line); border-radius: 5px; user-select: text; -webkit-user-select: text;
+}
+.keys-search::placeholder { color: var(--muted); }
+.keys-count { color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.keys-list { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 16px 4px; scrollbar-width: thin; scrollbar-color: var(--muted) transparent; }
+.keys-cols { columns: 4 230px; column-gap: 28px; }
+.keys-group { break-inside: avoid; margin: 0 0 14px; }
+.keys-head { margin: 0 0 3px; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+.keys-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 23px; padding: 2px 0;
+  border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
+}
+.keys-label { color: var(--text); }
+.keys-keys { flex: none; display: flex; gap: 4px; }
+.keys-key {
+  min-width: 20px; padding: 0 5px; text-align: center; color: var(--text); font: 500 11px/16px var(--font-ui);
+  background: var(--raised); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px;
+}
+.keys-empty { margin: 0; padding: 28px 0; text-align: center; }
+
+/* ---------- audio meters ---------- */
+/* :where keeps this at zero weight, so whoever places the meter element can position it as they like. */
+:where(.meter) { position: relative; }
+.meter {
+  --meter-low: #3cbf6e; --meter-mid: var(--warn); --meter-high: var(--danger); --meter-track: var(--ink);
+  color: var(--muted); font-family: var(--font-ui);
+}
+.meter-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.meter-clip { position: absolute; top: 0; left: 0; right: 0; height: 11px; padding: 0; border: 0; background: transparent; }
+
+/* ---------- export dialog ---------- */
+.modal.export-dialog { width: min(940px, 100%); }
+.export-dialog h3 { border-bottom: 1px solid var(--line); }
+.export-dialog .modal-actions { display: none; }
+.export-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); height: clamp(300px, calc(100vh - 150px), 404px); }
+.export-left { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 14px; border-right: 1px solid var(--line); }
+.export-stage { flex: 1; min-height: 0; display: grid; place-items: center; background: var(--ink); border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+.export-preview, .export-result { display: block; width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+.export-span { position: relative; flex: none; height: 6px; margin-top: 10px; background: var(--ink); border: 1px solid var(--line); border-radius: 3px; }
+.export-span-fill { position: absolute; top: 0; bottom: 0; min-width: 2px; background: var(--accent); border-radius: 2px; }
+.export-span-head { position: absolute; top: -3px; bottom: -3px; width: 1px; background: var(--text); }
+.export-ends { flex: none; display: flex; justify-content: space-between; margin-top: 4px; }
+.export-tc { font: 400 11.5px var(--font-mono); font-variant-numeric: tabular-nums; color: var(--muted); }
+.export-tc-main { font-size: 13px; color: var(--accent); }
+.export-range { flex: none; display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.export-range select { flex: 0 1 170px; margin-right: auto; }
+.export-range label, .export-lbl, .export-form > label { color: var(--muted); }
+
+.export-right { display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 0; padding: 14px 16px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--muted) transparent; }
+.export-form { flex: none; display: grid; grid-template-columns: 78px minmax(0, 1fr); align-items: center; gap: 9px 12px; }
+.export-form > .export-lbl { align-self: start; line-height: 26px; }
+.export-input {
+  width: 100%; min-width: 0; height: 26px; padding: 0 7px; background: var(--ink); color: var(--text);
+  border: 1px solid var(--line); border-radius: 4px;
+}
+input.export-input { user-select: text; -webkit-user-select: text; }
+.export-input:disabled { opacity: 0.6; }
+.export-name { display: flex; align-items: center; gap: 6px; }
+.export-ext { flex: none; font: 400 12px var(--font-mono); color: var(--muted); }
+#export-format { line-height: 26px; }
+.export-note { margin: 0; color: var(--muted); font-size: 11.5px; }
+.export-quality { display: grid; gap: 1px; }
+.export-q {
+  display: grid; grid-template-columns: 14px minmax(0, 1fr) 74px 96px; align-items: center; gap: 8px; height: 26px; padding: 0 8px;
+  border: 1px solid transparent; border-radius: 4px;
+}
+.export-q:hover { background: color-mix(in srgb, var(--raised) 60%, transparent); }
+.export-q:has(input:checked) { background: var(--raised); border-color: var(--line); }
+.export-q input { margin: 0; accent-color: var(--accent); }
+.export-q-num { text-align: right; white-space: nowrap; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--muted); }
+.export-q:has(input:checked) .export-q-num { color: var(--text); }
+
+.export-warnings { flex: none; display: grid; gap: 7px; margin: 0; padding: 11px 0 0; list-style: none; border-top: 1px solid var(--line); }
+.export-warn { display: grid; grid-template-columns: 15px minmax(0, 1fr) auto; align-items: start; gap: 8px; line-height: 1.4; user-select: text; -webkit-user-select: text; }
+.export-warn-icon { color: var(--warn); }
+.export-warn-icon svg { display: block; width: 15px; height: 15px; margin-top: 1px; }
+.export-warn .chip-btn { height: 22px; font-size: 11.5px; white-space: nowrap; }
+
+.export-progress { display: grid; gap: 12px; align-content: start; }
+.export-phase { display: flex; align-items: baseline; justify-content: space-between; font-size: 14px; }
+.export-phase strong, .export-done strong, .export-error strong { font-weight: 600; font-size: 14px; color: var(--text); }
+.export-bar { height: 8px; background: var(--ink); border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+.export-bar i { display: block; height: 100%; width: 0; background: var(--accent); }
+/* Before the first frame there is nothing to measure: a block slides to and fro instead. */
+.export-bar.waiting i { width: 28% !important; animation: export-wait 1.2s ease-in-out infinite alternate; }
+@keyframes export-wait { from { transform: translateX(0); } to { transform: translateX(258%); } }
+.export-facts-list { display: grid; grid-template-columns: 78px minmax(0, 1fr); gap: 5px 12px; margin: 0; }
+.export-facts-list dt { color: var(--muted); }
+.export-facts-list dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; user-select: text; -webkit-user-select: text; }
+.export-done { display: flex; align-items: center; gap: 8px; }
+.export-done-icon { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--clip-audio); color: var(--accent-ink); }
+.export-done-icon svg { width: 12px; height: 12px; }
+.export-failed-icon { background: var(--danger); }
+.export-error { display: grid; gap: 8px; align-content: start; }
+.export-error p { color: var(--text); line-height: 1.45; }
+
+.export-foot { display: flex; align-items: center; gap: 12px; min-height: 51px; padding: 10px 16px; border-top: 1px solid var(--line); }
+.export-summary { flex: 1; min-width: 0; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.export-buttons { flex: none; display: flex; gap: 8px; }
+
+/* ---------- narrow windows: the export dialog stacks, the sheet takes fewer columns by itself ---------- */
+@media (max-width: 700px) {
+  .export-cols { grid-template-columns: minmax(0, 1fr); height: auto; }
+  .export-left { border-right: 0; border-bottom: 1px solid var(--line); }
+  .export-stage { flex: none; height: 170px; }
+  .export-right { overflow: visible; }
+  .export-foot { flex-wrap: wrap; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .export-bar.waiting i { animation: none; width: 100% !important; opacity: 0.35; }
+}

@@ -1,0 +1,162 @@
+/* Timeline panel. js/timeline.js builds the markup inside #timeline:
+   tools palette | header column (timecode and buttons, track headers) | ruler and lanes | meters,
+   with the zoom bar under the lanes. Colours come from the app tokens; the canvases read them too. */
+.tlx {
+  --tlx-tools-w: 36px;
+  --tlx-head-w: 160px;
+  --tlx-meters-w: 34px;
+  --tlx-bar-h: 16px;
+  --tlx-ruler-h: 52px;                       /* set by timeline.js */
+  --tlx-track-h: 38px;                       /* set by timeline.js */
+  --tlx-trim: var(--danger, #e5484d);        /* plain trim bracket */
+  --tlx-ripple: #f2c83c;                     /* ripple trim bracket */
+  --tlx-marker: #4cb866;
+  --tlx-hatch-offline: rgba(0, 0, 0, 0.32);
+  --tlx-hatch-locked: rgba(255, 255, 255, 0.07);
+  --tlx-hatch-gap: rgba(255, 255, 255, 0.28);
+  --tlx-edge: #000;                          /* hairlines between the panel's regions */
+  flex: 1 1 0; min-width: 0; min-height: 0; height: 100%;
+  position: relative; display: grid; grid-template-columns: var(--tlx-tools-w) minmax(0, 1fr);
+  background: var(--panel); color: var(--text); overflow: hidden;
+  font: 12px/1.3 var(--font-ui, system-ui, sans-serif);
+  user-select: none; -webkit-user-select: none;
+}
+.tlx, .tlx * { box-sizing: border-box; }
+.tlx [hidden] { display: none !important; }
+.tlx button { font: inherit; color: inherit; cursor: pointer; }
+
+/* ---------- tools palette ---------- */
+.tlx-tools {
+  display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 5px 0;
+  border-right: 1px solid var(--tlx-edge); background: var(--panel); overflow: hidden;
+}
+.tlx-tool {
+  flex: none; display: grid; place-items: center; width: 28px; height: 26px; padding: 0;
+  border: 0; border-radius: 4px; background: none; color: var(--muted);
+}
+.tlx-tool svg { width: 17px; height: 17px; display: block; }
+.tlx-tool:hover { color: var(--text); background: var(--raised); }
+.tlx-tool[aria-checked="true"] { color: var(--accent); background: var(--raised); }
+
+/* ---------- grid: header column | view | meters ---------- */
+.tlx-body {
+  display: grid; min-width: 0; min-height: 0;
+  grid-template-columns: var(--tlx-head-w) minmax(0, 1fr) var(--tlx-meters-w);
+  grid-template-rows: var(--tlx-ruler-h) minmax(0, 1fr) var(--tlx-bar-h);
+}
+.tlx-corner {
+  grid-area: 1 / 1; display: flex; flex-direction: column; justify-content: center; gap: 1px; padding: 0 6px 0 8px; min-width: 0;
+  border-right: 1px solid var(--tlx-edge); border-bottom: 1px solid var(--line); background: var(--panel);
+}
+.tlx-tc, .tlx-tc-input {
+  align-self: flex-start; height: 23px; padding: 0 2px; border: 0; border-radius: 3px; background: none;
+  font: 500 17px/23px var(--font-mono, ui-monospace, Menlo, Consolas, monospace); font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em; color: var(--accent); white-space: nowrap;
+}
+.tlx button.tlx-tc { font: 500 17px/23px var(--font-mono, ui-monospace, Menlo, Consolas, monospace); color: var(--accent); cursor: text; }
+.tlx-tc:hover { background: var(--raised); }
+.tlx-tc-input {
+  width: 100%; max-width: 132px; outline: 1px solid var(--accent); background: var(--ink); color: var(--text);
+  user-select: text; -webkit-user-select: text;
+}
+.tlx-corner-row { display: flex; align-items: center; gap: 1px; margin-left: -3px; }
+.tlx-btn {
+  flex: none; display: grid; place-items: center; width: 24px; height: 20px; padding: 0;
+  border: 0; border-radius: 3px; background: none; color: var(--muted);
+}
+.tlx-btn svg { width: 15px; height: 15px; display: block; }
+.tlx-btn:hover { color: var(--text); background: var(--raised); }
+.tlx-btn[aria-pressed="true"] { color: var(--accent); }
+
+/* ---------- track headers ---------- */
+.tlx-heads { grid-area: 2 / 1; overflow: hidden; background: var(--panel); border-right: 1px solid var(--tlx-edge); }
+.tlx-heads-inner { will-change: transform; }
+.tlx-head {
+  display: flex; align-items: center; gap: 2px; height: var(--tlx-track-h); padding: 0 4px 0 5px;
+  background: var(--raised); border-bottom: 1px solid var(--panel); overflow: hidden;
+}
+.tlx-head-split { margin-top: 3px; }                       /* the gap between video and audio tracks */
+.tlx-hbtn {
+  flex: none; display: grid; place-items: center; width: 20px; height: 20px; padding: 0;
+  border: 0; border-radius: 3px; background: none; color: var(--muted);
+}
+.tlx-hbtn svg { width: 14px; height: 14px; display: block; }
+.tlx-hbtn:hover { color: var(--text); background: var(--line); }
+.tlx-hbtn[aria-pressed="true"] { color: var(--text); }
+.tlx-head.locked .tlx-hbtn[data-act="locked"] { color: var(--accent); }
+.tlx-hbtn.tlx-target {
+  width: 26px; height: 18px; margin: 0 1px; border-radius: 2px; background: var(--panel);
+  font: 600 10.5px/1 var(--font-ui, system-ui, sans-serif); color: var(--muted); box-shadow: inset 0 0 0 1px var(--line);
+}
+.tlx-hbtn.tlx-target[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink, #fff); box-shadow: none; }
+.tlx-hbtn.tlx-letter { width: 18px; height: 18px; font: 600 10.5px/1 var(--font-ui, system-ui, sans-serif); box-shadow: inset 0 0 0 1px var(--line); }
+.tlx-hbtn.tlx-mute[aria-pressed="true"] { background: var(--clip-audio); color: #fff; box-shadow: none; }
+.tlx-hbtn.tlx-solo[aria-pressed="true"] { background: var(--tlx-ripple); color: #111; box-shadow: none; }
+.tlx-hbtn[data-act="hidden"][aria-pressed="true"] { color: var(--muted); opacity: 0.6; }
+.tlx-name {
+  flex: 1; min-width: 0; margin-left: 4px; padding: 2px 3px; border-radius: 3px; color: var(--muted);
+  font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.tlx-name-input {
+  flex: 1; min-width: 0; height: 20px; margin-left: 4px; padding: 0 3px; border: 0; border-radius: 3px;
+  outline: 1px solid var(--accent); background: var(--ink); color: var(--text); font: inherit; font-size: 11.5px;
+  user-select: text; -webkit-user-select: text;
+}
+.tlx-foot { grid-area: 3 / 1; background: var(--panel); border-right: 1px solid var(--tlx-edge); border-top: 1px solid var(--tlx-edge); }
+
+/* ---------- ruler, lanes and the lines laid over them ---------- */
+.tlx-view { grid-area: 1 / 2 / 3 / 3; position: relative; overflow: hidden; min-width: 0; background: var(--ink); }
+.tlx-ruler { position: absolute; left: 0; top: 0; display: block; cursor: default; touch-action: none; }
+.tlx-lanes { position: absolute; left: 0; top: var(--tlx-ruler-h); display: block; touch-action: none; }
+.tlx-playhead, .tlx-snapline, .tlx-razorline { position: absolute; left: 0; top: 0; bottom: 0; width: 0; pointer-events: none; will-change: transform; }
+.tlx-playhead { border-left: 1px solid var(--accent); z-index: 4; }
+/* The playhead's handle in the ruler: a small shield, point down. */
+.tlx-playhead i {
+  position: absolute; left: -7px; top: 0; width: 13px; height: 17px; background: var(--accent);
+  clip-path: polygon(0 0, 100% 0, 100% 62%, 50% 100%, 0 62%);
+}
+.tlx-snapline { top: var(--tlx-ruler-h); border-left: 1px dashed #fff; opacity: 0.85; z-index: 3; }
+.tlx-razorline { top: var(--tlx-ruler-h); border-left: 1px solid #fff; z-index: 3; }
+.tlx-marquee { position: absolute; z-index: 5; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.6); pointer-events: none; }
+.tlx-vbar { position: absolute; right: 0; top: var(--tlx-ruler-h); bottom: 0; width: 9px; z-index: 6; background: rgba(0, 0, 0, 0.35); touch-action: none; }
+.tlx-vthumb { position: absolute; left: 2px; right: 2px; top: 0; border-radius: 3px; background: var(--muted); opacity: 0.7; }
+
+/* ---------- zoom and scroll bar ---------- */
+.tlx-zoombar { grid-area: 3 / 2; position: relative; background: var(--panel); border-top: 1px solid var(--tlx-edge); touch-action: none; overflow: hidden; }
+.tlx-zoom-thumb {
+  position: absolute; left: 0; top: 3px; height: 9px; border-radius: 5px; background: var(--line);
+  display: flex; justify-content: space-between; will-change: transform, width; cursor: grab;
+}
+.tlx-zoom-thumb:hover, .tlx-zoom-thumb:active { background: color-mix(in srgb, var(--line) 70%, var(--muted)); }
+.tlx-zoom-thumb:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
+.tlx-zoom-handle {
+  flex: none; width: 13px; height: 13px; margin-top: -2px; border-radius: 50%; cursor: ew-resize;
+  background: var(--panel); box-shadow: inset 0 0 0 2px var(--muted);
+}
+.tlx-zoom-handle:hover { box-shadow: inset 0 0 0 2px var(--text); }
+
+/* ---------- meters column (another module fills #meters) ---------- */
+.tlx-meters-top { grid-area: 1 / 3; background: var(--panel); border-left: 1px solid var(--tlx-edge); border-bottom: 1px solid var(--line); }
+.tlx-meters { grid-area: 2 / 3; position: relative; min-width: 0; min-height: 0; overflow: hidden; background: var(--panel); border-left: 1px solid var(--tlx-edge); }
+.tlx-meters-foot { grid-area: 3 / 3; background: var(--panel); border-left: 1px solid var(--tlx-edge); border-top: 1px solid var(--tlx-edge); }
+
+/* ---------- drag read-out and the display settings menu ---------- */
+.tlx-tip {
+  position: absolute; z-index: 20; pointer-events: none; padding: 3px 7px; border-radius: 3px; white-space: nowrap;
+  background: #000; color: #fff; box-shadow: 0 0 0 1px var(--line);
+  font: 400 11px var(--font-mono, ui-monospace, Menlo, Consolas, monospace); font-variant-numeric: tabular-nums;
+}
+.tlx-menu {
+  position: absolute; z-index: 30; left: calc(var(--tlx-tools-w) + 8px); top: calc(var(--tlx-ruler-h) - 2px); min-width: 200px; padding: 4px;
+  background: var(--raised); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+}
+.tlx-menu-item { display: flex; align-items: center; gap: 6px; width: 100%; padding: 5px 9px 5px 5px; border: 0; border-radius: 4px; background: none; text-align: left; }
+.tlx-menu-item:hover, .tlx-menu-item:focus-visible { background: var(--accent); color: var(--accent-ink, #fff); outline: none; }
+.tlx-menu-check { flex: none; width: 14px; text-align: center; }
+.tlx-menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
+
+/* ---------- narrow panels: the header column gives way to the lanes ---------- */
+.tlx-narrow { --tlx-head-w: 100px; }
+.tlx-narrow .tlx-name { display: none; }
+.tlx-narrow .tlx-tc, .tlx-narrow button.tlx-tc { font-size: 13px; letter-spacing: -0.04em; }
+.tlx-narrow .tlx-btn { width: 17px; }

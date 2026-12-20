@@ -1,0 +1,150 @@
+/* Program and Source monitors: the picture area, the time bar under it and the transport row. */
+
+/* ---------- picture area ---------- */
+.mon-view { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; }
+.mon-stage {
+  flex: 1; min-width: 0; min-height: 0; display: flex; padding: 12px; overflow: clip;
+  background: var(--ink); scrollbar-width: thin; scrollbar-color: var(--line) transparent;
+}
+/* Zoomed in past the panel: the stage scrolls. The frame's auto margins keep it centred while it fits
+   and let every edge be reached once it does not. */
+.mon-stage.mon-scrolls { overflow: auto; }
+.mon-frame { position: relative; flex: none; margin: auto; }
+.mon-frame canvas { display: block; background: #000; box-shadow: 0 0 0 1px var(--line); }
+
+/* ---------- overlay on the Program picture ---------- */
+.mon-overlay { position: absolute; inset: 0; touch-action: none; }
+.mon-overlay.mon-tool-type { cursor: text; }
+.mon-box {
+  position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; pointer-events: none;
+  box-shadow: 0 0 0 1px var(--accent), 0 0 0 2px color-mix(in srgb, var(--ink) 45%, transparent);
+}
+.mon-tool-select .mon-box { pointer-events: auto; cursor: move; }
+.mon-handle { position: absolute; width: 16px; height: 16px; margin: -8px 0 0 -8px; }
+.mon-handle::after {
+  content: ""; position: absolute; left: 4px; top: 4px; width: 8px; height: 8px;
+  background: var(--accent-ink); border: 1px solid var(--accent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 45%, transparent);
+}
+.mon-handle-rot {
+  left: 50%; top: -26px;
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22' viewBox='0 0 24 24' fill='none' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg stroke='%23000' stroke-width='4.2'%3E%3Cpath d='M5 13a7 7 0 1 0 2.6-5.4'/%3E%3Cpath d='M3.5 4.5 7.6 7.6 5 12'/%3E%3C/g%3E%3Cg stroke='%23fff' stroke-width='1.8'%3E%3Cpath d='M5 13a7 7 0 1 0 2.6-5.4'/%3E%3Cpath d='M3.5 4.5 7.6 7.6 5 12'/%3E%3C/g%3E%3C/svg%3E") 11 11, grab;
+}
+.mon-handle-rot::after { border-radius: 50%; }
+.mon-rot-stem { position: absolute; left: 50%; top: -26px; width: 1px; height: 26px; margin-left: -0.5px; background: var(--accent); }
+.mon-overlay:not(.mon-tool-select) .mon-handle, .mon-overlay:not(.mon-tool-select) .mon-rot-stem { display: none; }
+
+/* Typing text straight onto the picture. The canvas draws the letters; this field adds caret and selection. */
+.mon-text-edit {
+  position: absolute; left: 0; top: 0; transform-origin: 0 0; margin: 0; padding: 0 4px; border: 0; border-radius: 0;
+  background: transparent; color: transparent; resize: none; overflow: hidden; white-space: pre;
+  outline: 1px solid var(--accent); outline-offset: 4px; text-rendering: geometricPrecision;
+  user-select: text; -webkit-user-select: text;
+}
+.mon-text-edit::selection { background: color-mix(in srgb, var(--accent) 45%, transparent); color: inherit; }
+
+.mon-safe { position: absolute; inset: 0; pointer-events: none; }
+.mon-safe i {
+  position: absolute; border: 1px solid color-mix(in srgb, var(--text) 78%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 35%, transparent);
+}
+.mon-safe-action { inset: 5%; }
+.mon-safe-title { inset: 10%; }
+
+.mon-readout {
+  position: absolute; left: 8px; top: 8px; z-index: 2; padding: 3px 7px; border-radius: 4px; pointer-events: none;
+  background: var(--ink); color: var(--text); font: 400 11px var(--font-mono); box-shadow: 0 0 0 1px var(--line); white-space: nowrap;
+}
+
+/* ---------- Source picture ---------- */
+.mon-src-pic { flex: 1; min-width: 0; min-height: 0; width: 100%; height: 100%; object-fit: contain; touch-action: none; }
+.mon-wave { position: relative; flex: 1; min-width: 0; touch-action: none; }
+.mon-wave-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.mon-wave-head {
+  position: absolute; left: 0; top: 0; bottom: 0; width: 1px; margin-left: -0.5px; background: var(--accent);
+  pointer-events: none; will-change: transform;
+}
+.mon-note { margin: auto; max-width: 300px; display: grid; gap: 8px; justify-items: center; text-align: center; color: var(--muted); }
+.mon-note strong { color: var(--text); font-size: 13px; font-weight: 600; }
+.mon-note p { margin: 0; overflow-wrap: anywhere; }
+.mon-ghost {
+  position: fixed; left: 0; top: 0; z-index: 60; pointer-events: none; will-change: transform;
+  max-width: 240px; padding: 4px 9px; border-radius: 5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  background: var(--clip-video); color: var(--accent-ink); font-size: 12px; font-weight: 500; opacity: 0.92;
+}
+.mon-ghost.over { opacity: 0.35; }
+
+/* ---------- time bar ---------- */
+.mon-timebar {
+  position: relative; flex: none; height: 20px; overflow: hidden; touch-action: none;
+  background: var(--panel); border-top: 1px solid var(--line);
+}
+.mon-tb-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.mon-tb-head { position: absolute; left: 0; top: 0; bottom: 0; width: 0; pointer-events: none; will-change: transform; }
+.mon-tb-head::before {
+  content: ""; position: absolute; left: -5.5px; top: 0; width: 11px; height: 10px; background: var(--accent);
+  clip-path: polygon(0 0, 100% 0, 100% 55%, 50% 100%, 0 55%);
+}
+.mon-tb-head::after { content: ""; position: absolute; left: -0.5px; top: 0; bottom: 0; width: 1px; background: var(--accent); }
+
+/* ---------- transport row ---------- */
+.mon-controls {
+  flex: none; container: mon-program / inline-size;
+  display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 7px;
+}
+.mon-src-controls { container-name: mon-source; }
+/* Equal sides keep the transport buttons in the middle of the panel. */
+.mon-left, .mon-right { flex: 1 1 0; display: flex; align-items: center; gap: 6px; min-width: 0; height: 100%; padding: 0 3px; overflow: hidden; }
+.mon-right { justify-content: flex-end; }
+.mon-center { flex: none; display: flex; align-items: center; gap: 6px; }
+.mon-group { display: flex; align-items: center; gap: 1px; }
+.mon-btn { flex: none; width: 26px; height: 26px; border-radius: 4px; }
+.mon-btn svg { width: 16px; height: 16px; }
+.mon-btn.mon-play svg { width: 18px; height: 18px; }
+.mon-btn[aria-pressed="true"] { color: var(--accent); background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); }
+.mon-grip { cursor: grab; color: var(--muted); touch-action: none; }
+.mon-grip:hover { color: var(--text); }
+
+.mon-tc-wrap { position: relative; flex: none; display: inline-flex; align-items: center; }
+.mon-tc {
+  margin: 0; padding: 2px 4px; border: 0; border-radius: 3px; background: none; white-space: nowrap;
+  font: 500 14px var(--font-mono); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; color: var(--accent);
+}
+button.mon-tc { cursor: ew-resize; touch-action: none; }
+button.mon-tc:hover { background: var(--raised); }
+.mon-tc-wrap.editing > button { visibility: hidden; }
+.mon-tc-input {
+  position: absolute; left: 0; top: 50%; transform: translateY(-50%); width: 12ch; min-width: 100%;
+  background: var(--ink); box-shadow: inset 0 0 0 1px var(--accent); outline: none;
+  user-select: text; -webkit-user-select: text;
+}
+.mon-tc-dur { flex: none; padding: 2px 0; font-size: 12px; font-weight: 400; color: var(--muted); }
+.mon-rate { flex: none; min-width: 20px; font: 500 11px var(--font-mono); color: var(--muted); }
+.mon-select {
+  flex: none; width: 56px; height: 22px; padding: 0 1px 0 4px; border: 1px solid var(--line); border-radius: 4px;
+  background: var(--ink); color: var(--text); font-size: 11.5px;
+}
+.mon-toggle {
+  flex: 0 1 auto; min-width: 24px; display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 7px 0 4px;
+  border: 1px solid var(--line); border-radius: 4px; background: transparent; color: var(--muted);
+  font-size: 11.5px; white-space: nowrap; overflow: hidden;
+}
+.mon-toggle-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.mon-toggle svg { flex: none; width: 14px; height: 14px; }
+.mon-toggle:hover { border-color: var(--muted); }
+.mon-toggle[aria-pressed="true"] {
+  color: var(--accent); border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+/* Narrow panels: the least important controls drop out, nothing wraps or runs off the edge. */
+@container mon-program (max-width: 930px) { .mon-toggle-label { display: none; } .mon-toggle { padding: 0 4px; } }
+@container mon-program (max-width: 780px) { .mon-pri-4 { display: none; } }
+@container mon-program (max-width: 660px) { .mon-pri-3 { display: none; } }
+@container mon-program (max-width: 520px) { .mon-pri-2, .mon-rate { display: none; } }
+@container mon-program (max-width: 300px) { .mon-right { display: none; } }
+
+@container mon-source (max-width: 600px) { .mon-pri-4 { display: none; } }
+@container mon-source (max-width: 540px) { .mon-pri-3 { display: none; } }
+@container mon-source (max-width: 485px) { .mon-grip { display: none; } }
+@container mon-source (max-width: 360px) { .mon-pri-2 { display: none; } }
+@container mon-source (max-width: 300px) { .mon-right { display: none; } }

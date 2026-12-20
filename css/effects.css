@@ -1,0 +1,134 @@
+/* Effect Controls: twirl-down sections of compact rows. Values that can be changed are blue; drag one
+   sideways to scrub it. Works from about 240 px wide. */
+.fx {
+  --fx-row: 23px;
+  --fx-name: clamp(72px, 33%, 128px);
+  --fx-indent: 24px;
+  flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; container-type: inline-size;
+  font-size: 12px; line-height: 1.3; scrollbar-width: thin; scrollbar-color: var(--line) transparent;
+}
+
+.fx-head {
+  display: flex; align-items: center; gap: 8px; height: 26px; padding: 0 8px;
+  border-bottom: 1px solid var(--line);
+}
+.fx-clip-name {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-weight: 600; user-select: text; -webkit-user-select: text;
+}
+.fx-clip-name.fx-none { color: var(--muted); font-weight: 400; }
+.fx-clip-track { flex: none; color: var(--muted); font: 400 11px var(--font-mono); white-space: nowrap; }
+
+.fx-group {
+  height: 20px; padding: 0 8px; line-height: 20px; background: var(--ink); color: var(--muted);
+  border-bottom: 1px solid var(--line); font-size: 11px; font-weight: 600;
+}
+
+.fx-sec { border-bottom: 1px solid var(--line); }
+.fx-sec-head { display: grid; grid-template-columns: minmax(0, 1fr) 22px; align-items: center; height: var(--fx-row); padding-right: 4px; }
+.fx-twirl {
+  display: flex; align-items: center; gap: 3px; height: 100%; min-width: 0; padding: 0 6px 0 5px;
+  border: 0; background: none; color: var(--text); font-weight: 600; text-align: left;
+}
+.fx-twirl svg { flex: none; width: 13px; height: 13px; color: var(--muted); transition: transform 0.08s; }
+.fx-twirl[aria-expanded="true"] svg { transform: rotate(90deg); }
+.fx-twirl:hover svg { color: var(--text); }
+.fx-twirl span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fx-twirl:focus-visible, .fx-reset:focus-visible, .fx-btn:focus-visible { outline-offset: -2px; }
+.fx-sec-body { padding-bottom: 3px; }
+
+.fx-row {
+  display: grid; grid-template-columns: var(--fx-name) minmax(0, 1fr) 22px; align-items: center; column-gap: 6px;
+  min-height: var(--fx-row); padding: 0 4px 0 var(--fx-indent);
+}
+.fx-row:hover { background: color-mix(in srgb, var(--raised) 45%, transparent); }
+.fx-name { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fx-vals { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: var(--fx-row); }
+/* A tick box with its own long label, then a value. */
+.fx-row.fx-wide { grid-template-columns: minmax(0, 1fr) auto 22px; }
+/* A label above a control that needs the full width. */
+.fx-row.fx-stack { display: block; padding: 2px 8px 4px var(--fx-indent); }
+.fx-row.fx-stack .fx-name { display: block; height: 20px; line-height: 20px; }
+.fx-row.fx-stack .fx-select { margin-top: 4px; }
+
+.fx-num-wrap { position: relative; display: inline-flex; flex: none; }
+.fx-num {
+  padding: 1px 3px; margin: 0 -3px; border-radius: 3px; color: var(--accent); white-space: nowrap;
+  font-variant-numeric: tabular-nums; cursor: ew-resize; touch-action: none;
+}
+.fx-num:hover { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.fx-num-wrap.typing .fx-num { visibility: hidden; }
+.fx-num-in {
+  position: absolute; left: -5px; top: -1px; width: max(100% + 10px, 62px); height: calc(100% + 2px); padding: 0 4px;
+  background: var(--ink); color: var(--text); border: 1px solid var(--accent); border-radius: 3px; outline: 0;
+  font: inherit; font-variant-numeric: tabular-nums; user-select: text; -webkit-user-select: text; z-index: 1;
+}
+body.fx-scrubbing, body.fx-scrubbing * { cursor: ew-resize !important; }
+
+.fx-reset {
+  display: grid; place-items: center; width: 20px; height: 20px; padding: 0; justify-self: end;
+  border: 0; border-radius: 3px; background: none; color: var(--muted); opacity: 0.7;
+}
+.fx-reset svg { width: 12px; height: 12px; }
+.fx-reset:hover { background: var(--raised); color: var(--text); opacity: 1; }
+
+.fx-check { flex: none; width: 13px; height: 13px; margin: 0; accent-color: var(--accent); }
+.fx-check-label { display: flex; align-items: center; gap: 7px; min-width: 0; min-height: var(--fx-row); }
+.fx-check-label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.fx-colour {
+  flex: none; width: 28px; height: 16px; padding: 0; border: 1px solid var(--line); border-radius: 3px;
+  background: none; cursor: pointer;
+}
+.fx-colour::-webkit-color-swatch-wrapper { padding: 0; }
+.fx-colour::-webkit-color-swatch { border: 0; border-radius: 2px; }
+.fx-colour::-moz-color-swatch { border: 0; border-radius: 2px; }
+.fx-colour:hover { border-color: var(--muted); }
+.fx-colour.fx-mixed { outline: 1px dashed var(--muted); outline-offset: 1px; }
+.fx-off { opacity: 0.4; }
+
+.fx-choice { display: inline-flex; flex: none; gap: 3px; }
+.fx-btn {
+  height: 20px; min-width: 0; padding: 0 7px; background: var(--raised); color: var(--text);
+  border: 1px solid var(--line); border-radius: 3px; font-size: 11.5px; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis;
+}
+.fx-btn:hover:not(:disabled) { border-color: var(--muted); }
+.fx-btn:disabled { color: var(--muted); opacity: 0.6; cursor: default; }
+.fx-btn[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent) 22%, var(--panel)); border-color: var(--accent); color: var(--accent-ink);
+}
+.fx-btn.fx-icon { display: grid; place-items: center; width: 26px; padding: 0; }
+.fx-btn.fx-icon svg { width: 14px; height: 14px; }
+.fx-unit { color: var(--muted); }
+.fx-actions { display: flex; flex-wrap: wrap; gap: 5px; padding: 4px 8px 3px var(--fx-indent); }
+
+.fx-select {
+  width: 100%; min-width: 0; height: 20px; padding: 0 3px; background: var(--ink); color: var(--text);
+  border: 1px solid var(--line); border-radius: 3px; font-size: 12px;
+}
+.fx-select:hover, .fx-textarea:hover { border-color: var(--muted); }
+.fx-textarea {
+  display: block; width: 100%; min-height: 40px; max-height: 132px; padding: 4px 6px; resize: vertical; field-sizing: content;
+  background: var(--ink); color: var(--text); border: 1px solid var(--line); border-radius: 3px;
+  font: inherit; line-height: 1.35; user-select: text; -webkit-user-select: text;
+}
+.fx-select:focus-visible, .fx-textarea:focus-visible { outline: 0; border-color: var(--accent); }
+.fx-slider { flex: 1; min-width: 36px; height: 14px; margin: 0; accent-color: var(--accent); }
+.fx-read { font: 400 11.5px var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text); user-select: text; -webkit-user-select: text; }
+.fx-note { padding: 3px 0 0; color: var(--muted); font-size: 11.5px; user-select: text; -webkit-user-select: text; }
+.fx-note.fx-warn { color: var(--warn); }
+
+/* A narrow panel: less indent, tighter gaps, and rows of buttons use the whole width. */
+@container (max-width: 290px) {
+  .fx-row { --fx-indent: 12px; --fx-name: 84px; column-gap: 4px; }
+  .fx-actions, .fx-row.fx-stack { --fx-indent: 12px; }
+  .fx-vals { gap: 5px; }
+  .fx-row.fx-sub .fx-name { display: none; }
+  .fx-row.fx-sub .fx-vals { grid-column: 1 / 3; }
+  .fx-btn.fx-icon { width: 24px; }
+  .fx-check-label span { white-space: normal; line-height: 1.2; padding: 3px 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fx-twirl svg { transition: none; }
+}
