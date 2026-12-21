@@ -42,10 +42,14 @@ export async function importFiles(files) {
   const skipped = [];
   let relinked = 0;
   let big = 0;
-  for (const file of files) {
-    // A file with no extension (some downloads have none) is taken for what the project expects under that name.
+  // Files under a Windows short name go last: by then the files with full names have taken their places,
+  // which usually leaves one place the short name can mean.
+  const ordered = [...files].sort((a, b) => (shortName(a.name) ? 1 : 0) - (shortName(b.name) ? 1 : 0));
+  for (const file of ordered) {
     const same = (m) => namesOf(m).some((n) => n.toLowerCase() === file.name.toLowerCase());
-    const kind = kindOf(file) || state.project.media.find(same)?.kind || null;
+    // What the file is: by its type or extension, by what the project expects under that name, or, for a
+    // file with neither (a download with no extension, a Windows short name), by its first bytes.
+    const kind = kindOf(file) || state.project.media.find(same)?.kind || await sniffKind(file);
     if (!kind) { skipped.push(file.name); continue; }
     if (file.size > KEEP_MAX) big++;
     // A file of this name that is still loading (a preview copy arriving with the page) decides what this
@@ -57,16 +61,7 @@ export async function importFiles(files) {
       if (await attachOriginal(proxy, file)) relinked++; else skipped.push(file.name);
       continue;
     }
-    const waiting = (m) => rt.get(m.id)?.status !== 'ready' && rt.get(m.id)?.status !== 'loading';
-    let offline = state.project.media.find((m) => (same(m) || isOwnCopy(m, file)) && waiting(m));
-    if (!offline) {
-      // The same file often goes by slightly different names ("TCW Intro (with sound).mp4" on disk,
-      // "TCW_Intro_with_sound.mp4" in the project). If exactly one offline item matches once spaces,
-      // underscores and punctuation are set aside, that is the one.
-      const key = looseName(file.name);
-      const near = key ? state.project.media.filter((m) => m.kind === kind && waiting(m) && namesOf(m).some((n) => looseName(n) === key)) : [];
-      if (near.length === 1) offline = near[0];
-    }
+    const offline = slotFor(file, kind);
     if (offline) {
       // The page's own preview copy, added by hand, keeps the project's numbers (the cut was built against the original).
       if (await attach(offline, file, !isOwnCopy(offline, file), isOriginalFor(offline, file), true)) relinked++;
@@ -87,6 +82,67 @@ export async function importFiles(files) {
 // this page and a file is added by hand, the file is the original unless it is that very preview copy.
 const isOwnCopy = (m, file) => !!m.src && m.src.split('/').pop().toLowerCase() === String(file.name || '').toLowerCase();
 const isOriginalFor = (m, file) => !!m.proxy && !isOwnCopy(m, file);
+
+// Which offline item a file is for, or null if it is a new file. Tried in turn, each needing a single
+// answer: the same name (or the name of the copy published with the page); the same name once spaces,
+// underscores and punctuation are set aside ("TCW Intro (with sound).mp4" for "TCW_Intro_with_sound.mp4");
+// the same size in bytes as the project recorded (the very same file under any name); and a Windows short
+// name, which is what a file with a very long name arrives as ("PERSON~2.JPE").
+function slotFor(file, kind) {
+  const waiting = (m) => rt.get(m.id)?.status !== 'ready' && rt.get(m.id)?.status !== 'loading';
+  const pool = state.project.media.filter(waiting);
+  const lower = String(file.name).toLowerCase();
+  const exact = pool.find((m) => namesOf(m).some((n) => n.toLowerCase() === lower) || isOwnCopy(m, file));
+  if (exact) return exact;
+  const only = (list) => (list.length === 1 ? list[0] : null);
+  const alike = pool.filter((m) => m.kind === kind);
+  const key = looseName(file.name);
+  const short = shortName(file.name);
+  return (key && only(alike.filter((m) => namesOf(m).some((n) => looseName(n) === key))))
+    || (file.size > 0 && only(alike.filter((m) => m.size === file.size)))
+    || (short && only(alike.filter((m) => namesOf(m).some((n) => fitsShortName(n, short)))))
+    || null;
+}
+
+// Windows gives a file whose name or path is too long a short name: up to six letters of the name, "~",
+// a number, and three letters of the extension. { base, ext } for such a name, else null.
+function shortName(name) {
+  const m = /^([^~.\s]{1,6})~\d{1,3}(?:\.([^.\s]{1,3}))?$/.exec(String(name || '').trim());
+  return m ? { base: plain(m[1]), ext: plain(m[2] || '') } : null;
+}
+// Letters and digits only, capitals, accents dropped: how the two spellings are compared.
+const plain = (text) => String(text).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, '');
+function fitsShortName(longName, short) {
+  const dot = longName.lastIndexOf('.');
+  const stem = plain(dot > 0 ? longName.slice(0, dot) : longName);
+  // The short extension is the start of whatever follows the last dot of the long name, which for a long
+  // caption with a full stop in it is not a real extension at all.
+  const ext = plain(dot > 0 ? longName.slice(dot + 1) : '');
+  if (!ext.startsWith(short.ext) || !short.base) return false;
+  // After a few files with the same six letters, Windows keeps two letters and adds a code.
+  return stem.startsWith(short.base) || (short.base.length === 6 && stem.startsWith(short.base.slice(0, 2)) && /^[0-9A-F]{4}$/.test(short.base.slice(2)));
+}
+
+// The kind of a file from its first bytes, for files whose name and type say nothing.
+async function sniffKind(file) {
+  try {
+    const b = new Uint8Array(await file.slice(0, 16).arrayBuffer());
+    const at = (i, text) => [...text].every((ch, k) => b[i + k] === ch.charCodeAt(0));
+    if ((b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) || (b[0] === 0x89 && at(1, 'PNG')) || at(0, 'GIF8') || (at(0, 'RIFF') && at(8, 'WEBP'))) return 'image';
+    if (at(4, 'ftyp') || (b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3)) return 'video';
+    if (at(0, 'ID3') || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0) || (at(0, 'RIFF') && at(8, 'WAVE')) || at(0, 'OggS') || at(0, 'fLaC')) return 'audio';
+  } catch { /* unreadable */ }
+  return null;
+}
+
+// A replacement of another shape keeps the frame the cut was built with: the item's clips are cut to the
+// shape of the file they were placed with, unless they already have one.
+function keepFrame(m, w, h) {
+  if (!(m.width > 0 && m.height > 0 && w > 0 && h > 0)) return;
+  const was = m.width / m.height;
+  if (Math.abs(was / (w / h) - 1) < 0.01) return;
+  for (const c of state.project.clips) if (c.mediaId === m.id && !c.aspect) c.aspect = Math.round(was * 10000) / 10000;
+}
 
 // The names a media item answers to: its own, and any others the project lists for it (media.aka).
 const namesOf = (m) => [m.name, ...(m.aka || [])];
@@ -111,12 +167,14 @@ async function attach(m, blob, fillMeta, original = false, byHand = fillMeta) {
   try {
     if (m.kind === 'image') {
       r.img = await createImageBitmap(blob);
+      if (fillMeta) keepFrame(m, r.img.width, r.img.height);
       if (fillMeta || !m.width) { m.width = r.img.width; m.height = r.img.height; }
       r.thumb = thumbFrom(r.img, r.img.width, r.img.height);
       r.status = 'ready';
     } else {
       const info = await probe(m, r);
       if (!info) { r.status = 'error'; r.note = 'This browser cannot read this file'; URL.revokeObjectURL(r.url); return false; }
+      if (fillMeta && info.hasVideo) keepFrame(m, info.width, info.height);
       if (fillMeta || !m.duration) {
         m.duration = info.duration;
         m.width = info.width; m.height = info.height;

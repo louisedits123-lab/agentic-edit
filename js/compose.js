@@ -8,10 +8,21 @@ export function setTextRenderer(fn) { textRenderer = fn; }
 // Where a media layer sits in the frame, in sequence pixels: centre, drawn size, rotation in degrees.
 // Scale 1 means "fits the frame" (or fills it, for fit: 'fill'), so it is the same for a small preview
 // copy and its full-size original.
+// clip.aspect (width / height), when set, is the shape the picture is cut to before it is placed: the
+// middle of a wider or taller source fills that shape. A photo swapped for one of another shape then
+// keeps the frame the cut was built with.
 export function layerBox(clip, sw, sh, W, H) {
-  const base = clip.fit === 'fill' ? Math.max(W / sw, H / sh) : Math.min(W / sw, H / sh);
+  const crop = cropTo(clip.aspect, sw, sh);
+  const base = clip.fit === 'fill' ? Math.max(W / crop.w, H / crop.h) : Math.min(W / crop.w, H / crop.h);
   const s = base * (clip.scale || 1);
-  return { cx: W / 2 + (clip.x || 0), cy: H / 2 + (clip.y || 0), w: sw * s, h: sh * s, rot: clip.rot || 0 };
+  return { cx: W / 2 + (clip.x || 0), cy: H / 2 + (clip.y || 0), w: crop.w * s, h: crop.h * s, rot: clip.rot || 0, crop };
+}
+// The part of a sw x sh source that is shown: all of it, or its middle cut to `aspect`.
+function cropTo(aspect, sw, sh) {
+  if (!(aspect > 0) || Math.abs(sw / sh / aspect - 1) < 0.002) return { x: 0, y: 0, w: sw, h: sh, whole: true };
+  if (sw / sh > aspect) { const w = sh * aspect; return { x: (sw - w) / 2, y: 0, w, h: sh, whole: false }; }
+  const h = sw / aspect;
+  return { x: 0, y: (sh - h) / 2, w: sw, h, whole: false };
 }
 
 // source is { src, w, h } for picture clips and ignored for text clips. localT = seconds into the clip.
@@ -29,7 +40,11 @@ export function drawLayer(g, clip, source, W, H, localT, px = 1) {
     const src = clip.key ? keyed(source.src, source.w, source.h, Math.round(b.w * px), clip.key) : source.src;
     g.translate(b.cx, b.cy);
     if (b.rot) g.rotate((b.rot * Math.PI) / 180);
-    g.drawImage(src, -b.w / 2, -b.h / 2, b.w, b.h);
+    if (b.crop.whole) g.drawImage(src, -b.w / 2, -b.h / 2, b.w, b.h);
+    else {
+      const k = clip.key ? src.width / source.w : 1;   // a keyed picture is a smaller copy of the source
+      g.drawImage(src, b.crop.x * k, b.crop.y * k, b.crop.w * k, b.crop.h * k, -b.w / 2, -b.h / 2, b.w, b.h);
+    }
   }
   g.restore();
 }

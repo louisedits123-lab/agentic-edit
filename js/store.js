@@ -116,6 +116,7 @@ export function normalizeProject(raw) {
       fit: c.fit === 'fill' ? 'fill' : 'fit', scale: clamp(num(c.scale, 1), 0.1, 5), x: num(c.x, 0), y: num(c.y, 0),
       key: /^#[0-9a-f]{6}$/i.test(c.key || '') ? c.key.toLowerCase() : null, // colour made see-through, or null
       rot: num(c.rot, 0), opacity: clamp(num(c.opacity, 1), 0, 1), enabled: c.enabled !== false,
+      aspect: c.aspect > 0 ? clamp(num(c.aspect, 1), 0.05, 20) : null,   // shape the picture is cut to (width / height), or null
       label: typeof c.label === 'string' ? c.label : null, name: typeof c.name === 'string' ? c.name : null,
       text,
     };
