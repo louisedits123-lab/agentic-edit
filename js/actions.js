@@ -348,6 +348,18 @@ export const A = {
     emit('source');
   },
   setProxies(on) { state.proxies = on; emit('media'); emit('tool'); },
+  // Saves the file behind a Project item to the computer: the original where it is attached, else the copy
+  // that came with the page (named so that it links back by itself when added to another copy of the editor).
+  async saveMediaCopy(m) {
+    const r = rt.get(m.id);
+    const blob = r && (r.full ? r.full.blob : r.blob);
+    if (!blob) { toast('That file is offline, so there is nothing to save.', { error: true }); return; }
+    const own = m.src && !r.full ? String(m.src).split('/').pop() : null;
+    const res = await saveFile(safeName(own || m.name), blob);
+    if (res === 'saved') toast(`Saved “${own || m.name}”. Check your downloads.`);
+    else if (res === 'busy') toast('A save is already open. Try again in a moment.');
+    else if (res !== 'declined') toast('Saving files is not available in this view.', { error: true });
+  },
   focusPanel(name) { state.focus = name; emit('focus'); },
   // 'editing': monitors side by side over the timeline. 'vertical': a tall Program monitor down the right
   // side, for portrait video. Remembered in this browser.

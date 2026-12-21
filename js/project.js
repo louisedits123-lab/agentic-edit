@@ -759,6 +759,7 @@ function itemMenu(id, x, y) {
     'sep',
     { label: 'Locate file…', action: () => locate(id) },
     d.status === 'proxy' ? { label: 'Attach original…', action: () => attachOriginal(id) } : null,
+    { label: 'Save a copy…', disabled: !ready, action: withMedia((m) => A.saveMediaCopy(m)) },
     'sep',
     { label: 'Label ▸', action: () => labelMenu(id, x, y) },
     'sep',
