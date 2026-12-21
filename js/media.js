@@ -57,7 +57,16 @@ export async function importFiles(files) {
       if (await attachOriginal(proxy, file)) relinked++; else skipped.push(file.name);
       continue;
     }
-    const offline = state.project.media.find((m) => (same(m) || isOwnCopy(m, file)) && rt.get(m.id)?.status !== 'ready' && rt.get(m.id)?.status !== 'loading');
+    const waiting = (m) => rt.get(m.id)?.status !== 'ready' && rt.get(m.id)?.status !== 'loading';
+    let offline = state.project.media.find((m) => (same(m) || isOwnCopy(m, file)) && waiting(m));
+    if (!offline) {
+      // The same file often goes by slightly different names ("TCW Intro (with sound).mp4" on disk,
+      // "TCW_Intro_with_sound.mp4" in the project). If exactly one offline item matches once spaces,
+      // underscores and punctuation are set aside, that is the one.
+      const key = looseName(file.name);
+      const near = key ? state.project.media.filter((m) => m.kind === kind && waiting(m) && looseName(m.name) === key) : [];
+      if (near.length === 1) offline = near[0];
+    }
     if (offline) {
       // The page's own preview copy, added by hand, keeps the project's numbers (the cut was built against the original).
       if (await attach(offline, file, !isOwnCopy(offline, file), isOriginalFor(offline, file), true)) relinked++;
@@ -78,6 +87,9 @@ export async function importFiles(files) {
 // this page and a file is added by hand, the file is the original unless it is that very preview copy.
 const isOwnCopy = (m, file) => !!m.src && m.src.split('/').pop().toLowerCase() === String(file.name || '').toLowerCase();
 const isOriginalFor = (m, file) => !!m.proxy && !isOwnCopy(m, file);
+
+// A file name with only its letters and digits, for telling that two spellings mean the same file.
+const looseName = (name) => String(name || '').normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 
 // Resolves once no media entry that matches is still loading (or after a minute).
 async function settled(match) {
