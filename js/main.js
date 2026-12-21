@@ -11,7 +11,7 @@ import { initMeters } from './meters.js';
 import './text.js';
 import { A } from './actions.js';
 import { handleKey, provide, run, keyText, command } from './commands.js';
-import { pause, seek } from './player.js';
+import { pause, seek, requestDraw } from './player.js';
 import { restoreMedia, pruneCache, loadMB, kindOf } from './media.js';
 import { toast, showMenu, closeMenu, warmDownloads, h } from './ui.js';
 import { openExportDialog } from './exportui.js';
@@ -60,6 +60,7 @@ function wireShell() {
   on('selection', () => { if (state.sel.size) showTab('effects'); });
   on('source', () => showTab('source'));
 
+  initWorkspace();
   initSplitters();
   initFileDrop();
   window.addEventListener('keydown', handleKey);
@@ -83,36 +84,75 @@ function showTab(name) {
   $('#effects-body').hidden = name !== 'effects';
 }
 
-// Draggable dividers between panels. Sizes are kept as CSS variables on the root.
+// ---------- workspaces ----------
+// The same panels in two arrangements. The vertical one is a grid on #workspace; the rows that group the
+// panels in the editing workspace step aside (display: contents), so nothing moves in the page.
+function initWorkspace() {
+  let saved = null;
+  try { saved = localStorage.getItem('cutroom.workspace'); } catch { /* storage off */ }
+  if (saved === 'vertical') state.workspace = 'vertical';
+  for (const btn of document.querySelectorAll('#ws-switch .ws-btn')) {
+    btn.title += ` (${keyText('window.ws.' + btn.dataset.ws)})`;
+    btn.addEventListener('click', () => A.setWorkspace(btn.dataset.ws));
+  }
+  on('workspace', paintWorkspace);
+  paintWorkspace();
+}
+function paintWorkspace() {
+  const vertical = state.workspace === 'vertical';
+  $('#workspace').classList.toggle('ws-vertical', vertical);
+  for (const btn of document.querySelectorAll('#ws-switch .ws-btn')) btn.setAttribute('aria-checked', String(btn.dataset.ws === state.workspace));
+  // Panels measure themselves on a resize; tell them the room changed, now and once the layout has settled.
+  window.dispatchEvent(new Event('resize'));
+  requestAnimationFrame(() => { window.dispatchEvent(new Event('resize')); requestDraw(); });
+}
+
+// Draggable dividers between panels. Sizes are kept as CSS variables on the root, one set per workspace.
 function initSplitters() {
   const root = document.documentElement;
   const ws = $('#workspace');
-  const defs = [
-    { el: $('#split-main'), prop: '--top-h', axis: 'y', min: 150, keep: 140, box: () => ws.getBoundingClientRect() },
-    { el: $('#split-top'), prop: '--source-w', axis: 'x', min: 220, keep: 260, box: () => $('#ws-top').getBoundingClientRect() },
-    { el: $('#split-bottom'), prop: '--project-w', axis: 'x', min: 170, keep: 300, box: () => $('#ws-bottom').getBoundingClientRect() },
-  ];
-  for (const d of defs) {
+  const rect = (el) => el.getBoundingClientRect();
+  // prop: the variable the divider sets. box: the area it moves within. size: the panel's size now.
+  // min: the least the panel may be; keep: what must stay for the panels on the other side.
+  // fromEnd: the panel is on the far side of the divider (its size counts from the right edge).
+  const layouts = {
+    editing: {
+      'split-main': { prop: '--top-h', axis: 'y', min: 150, keep: 140, box: () => rect(ws), size: () => $('#panel-source').offsetHeight },
+      'split-top': { prop: '--source-w', axis: 'x', min: 220, keep: 260, box: () => rect($('#ws-top')), size: () => $('#panel-source').offsetWidth },
+      'split-bottom': { prop: '--project-w', axis: 'x', min: 170, keep: 300, box: () => rect($('#ws-bottom')), size: () => $('#panel-project').offsetWidth },
+    },
+    vertical: {
+      'split-main': { prop: '--v-top-h', axis: 'y', min: 150, keep: 140, box: () => rect(ws), size: () => $('#panel-source').offsetHeight },
+      // Source | Project share the width left of the Program monitor.
+      'split-top': { prop: '--v-source-w', axis: 'x', min: 220, keep: 180, box: () => { const a = rect(ws), b = rect($('#panel-project')); return { left: a.left, top: a.top, width: b.right - a.left, height: a.height }; }, size: () => $('#panel-source').offsetWidth },
+      // The divider beside the Program monitor sets the monitor's width.
+      'split-bottom': { prop: '--v-program-w', axis: 'x', min: 240, keep: 420, fromEnd: true, box: () => rect(ws), size: () => $('#panel-program').offsetWidth },
+    },
+  };
+  for (const el of [$('#split-main'), $('#split-top'), $('#split-bottom')]) {
+    const def = () => layouts[state.workspace][el.id];
     const set = (px) => {
-      const b = d.box();
-      const size = d.axis === 'y' ? b.height : b.width;
-      root.style.setProperty(d.prop, Math.round(Math.max(d.min, Math.min(size - d.keep, px))) + 'px');
+      const d = def(), b = d.box();
+      const room = d.axis === 'y' ? b.height : b.width;
+      root.style.setProperty(d.prop, Math.round(Math.max(d.min, Math.min(room - d.keep, px))) + 'px');
+      window.dispatchEvent(new Event('resize'));
     };
-    const current = () => (d.axis === 'y' ? $('#ws-top').offsetHeight : d.el.previousElementSibling.offsetWidth);
-    d.el.addEventListener('pointerdown', (e) => {
+    el.addEventListener('pointerdown', (e) => {
       e.preventDefault();
-      d.el.setPointerCapture(e.pointerId);
-      d.el.classList.add('dragging');
-      const b = d.box();
-      const move = (ev) => set(d.axis === 'y' ? ev.clientY - b.top : ev.clientX - b.left);
-      const up = () => { d.el.classList.remove('dragging'); d.el.removeEventListener('pointermove', move); d.el.removeEventListener('pointerup', up); d.el.removeEventListener('pointercancel', up); };
-      d.el.addEventListener('pointermove', move); d.el.addEventListener('pointerup', up); d.el.addEventListener('pointercancel', up);
+      el.setPointerCapture(e.pointerId);
+      el.classList.add('dragging');
+      // Sizes follow the pointer from where the divider was grabbed, so nothing jumps on the first move.
+      const d = def(), size0 = d.size(), at0 = d.axis === 'y' ? e.clientY : e.clientX;
+      const move = (ev) => set(size0 + ((d.axis === 'y' ? ev.clientY : ev.clientX) - at0) * (d.fromEnd ? -1 : 1));
+      const up = () => { el.classList.remove('dragging'); el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); };
+      el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
     });
-    d.el.addEventListener('keydown', (e) => {
+    el.addEventListener('keydown', (e) => {
       const step = { ArrowUp: -24, ArrowLeft: -24, ArrowDown: 24, ArrowRight: 24 }[e.key];
       if (!step) return;
       e.preventDefault(); e.stopPropagation();
-      set(current() + step);
+      const d = def();
+      set(d.size() + (d.fromEnd ? -step : step));
     });
   }
 }
@@ -169,6 +209,17 @@ async function fetchBundle() {
   } catch { return null; }
 }
 
+// A newer copy of the page can carry better names for the files it ships (the b-roll images now go by
+// their own file names). A project saved in this browser takes them without losing its edits, unless
+// the file was renamed or relinked here.
+function adoptNames(saved, bundle) {
+  const fresh = new Map((bundle.media || []).filter((m) => m && m.src).map((m) => [m.src, m.name]));
+  for (const m of saved.media || []) {
+    const name = m && m.src && fresh.get(m.src);
+    if (name && name !== m.name && m.name === String(m.src).split('/').pop()) m.name = name;
+  }
+}
+
 function offerBundle(bundle, tag) {
   const banner = $('#banner');
   banner.textContent = '';
@@ -201,6 +252,7 @@ async function start(hot) {
   const tag = bundle ? `${bundle.id || 'bundle'}:${bundle.rev || 1}` : null;
   let raw = saved;
   if (bundle && !saved) { raw = bundle; markSeen(tag); }
+  if (bundle && saved) adoptNames(saved, bundle);
   let project;
   try { project = raw ? normalizeProject(raw) : newProject(); } catch { project = newProject(); }
   setProject(project);

@@ -349,4 +349,11 @@ export const A = {
   },
   setProxies(on) { state.proxies = on; emit('media'); emit('tool'); },
   focusPanel(name) { state.focus = name; emit('focus'); },
+  // 'editing': monitors side by side over the timeline. 'vertical': a tall Program monitor down the right
+  // side, for portrait video. Remembered in this browser.
+  setWorkspace(name) {
+    state.workspace = name === 'vertical' ? 'vertical' : 'editing';
+    try { localStorage.setItem('cutroom.workspace', state.workspace); } catch { /* storage off */ }
+    emit('workspace');
+  },
 };

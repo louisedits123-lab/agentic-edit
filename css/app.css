@@ -21,6 +21,10 @@
   --top-h: 52%;            /* height of the monitors row */
   --source-w: 40%;         /* width of the Source / Effect Controls panel */
   --project-w: 24%;        /* width of the Project panel */
+  /* Vertical workspace: the Program monitor starts as wide as a 9:16 picture needs at this window height. */
+  --v-program-w: clamp(260px, calc((100vh - 150px) * 9 / 16 + 26px), 46vw);
+  --v-top-h: 44%;          /* height of the Source / Project row */
+  --v-source-w: 38%;       /* width of the Source / Effect Controls panel */
   color-scheme: dark;
 }
 
@@ -108,6 +112,12 @@ h2 {
 .brand { display: flex; align-items: center; gap: 6px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; font-size: 12px; }
 .menus { display: flex; align-items: center; min-width: 0; }
 .menubar-fill { flex: 1; }
+/* Workspace switch: two small pictures of the layouts. */
+.ws-switch { display: flex; align-items: center; gap: 1px; padding: 1px; border: 1px solid var(--line); border-radius: 5px; }
+.ws-btn { display: grid; place-items: center; width: 28px; height: 20px; padding: 0; border: 0; border-radius: 3px; background: transparent; color: var(--muted); cursor: pointer; }
+.ws-btn svg { width: 20px; height: 14px; display: block; fill: none; stroke: currentColor; stroke-width: 1.2; }
+.ws-btn:hover { color: var(--text); }
+.ws-btn[aria-checked="true"] { background: var(--raised); color: var(--accent); }
 .project-name {
   width: clamp(110px, 18vw, 260px); height: 24px; padding: 0 7px; background: transparent;
   border: 1px solid transparent; border-radius: 4px; font-weight: 500; text-align: right;
@@ -130,6 +140,29 @@ h2 {
 .split-v { width: 4px; cursor: col-resize; }
 .split-h { height: 4px; cursor: row-resize; }
 .split:hover, .split.dragging { background: var(--accent); }
+
+/* Vertical workspace, for portrait video: Source and Project across the top left, the timeline under
+   them, and a Program monitor that runs the full height down the right. The two row wrappers step aside
+   so the same panels can sit on one grid. Narrow windows keep their own two-panel layout. */
+@media (min-width: 901px) {
+  .workspace.ws-vertical {
+    display: grid; gap: 0;
+    grid-template-columns: minmax(220px, var(--v-source-w)) 4px minmax(170px, 1fr) 4px minmax(240px, var(--v-program-w));
+    grid-template-rows: minmax(150px, var(--v-top-h)) 4px minmax(130px, 1fr);
+    grid-template-areas:
+      "source   vsplit   project  psplit program"
+      "hsplit   hsplit   hsplit   psplit program"
+      "timeline timeline timeline psplit program";
+  }
+  .ws-vertical > .ws-top, .ws-vertical > .ws-bottom { display: contents; }
+  .ws-vertical #panel-source { grid-area: source; width: auto; }
+  .ws-vertical #split-top { grid-area: vsplit; }
+  .ws-vertical #panel-project { grid-area: project; width: auto; }
+  .ws-vertical #split-main { grid-area: hsplit; }
+  .ws-vertical #timeline { grid-area: timeline; }
+  .ws-vertical #split-bottom { grid-area: psplit; width: 4px; }
+  .ws-vertical #panel-program { grid-area: program; }
+}
 .panel {
   position: relative; background: var(--panel); min-width: 0; min-height: 0; display: flex; flex-direction: column;
   border: 1px solid #000; border-radius: 4px; overflow: hidden;
@@ -238,7 +271,7 @@ kbd { font: 400 11px var(--font-mono); color: var(--muted); white-space: nowrap;
   }
   body.show-source #panel-source { left: 4px; }
   body.show-project #panel-project { left: 4px; }
-  .save-state, .brand span { display: none; }
+  .save-state, .brand span, .ws-switch { display: none; }
   .project-name { width: 90px; flex: 0 1 90px; min-width: 0; }
 }
 @media (prefers-reduced-motion: reduce) {

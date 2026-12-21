@@ -155,6 +155,8 @@ register('source.overwrite', { label: 'Overwrite', keys: '.', run: () => A.sourc
 
 // ---------- View / Window ----------
 register('view.proxies', { label: 'Play preview copies (smoother)', run: () => A.setProxies(!state.proxies), checked: () => state.proxies });
+register('window.ws.editing', { label: 'Workspace: Editing', keys: 'Alt+Shift+1', run: () => A.setWorkspace('editing'), checked: () => state.workspace === 'editing' });
+register('window.ws.vertical', { label: 'Workspace: Vertical', keys: 'Alt+Shift+2', run: () => A.setWorkspace('vertical'), checked: () => state.workspace === 'vertical' });
 register('window.project', { label: 'Project', keys: 'Shift+1', run: () => A.focusPanel('project') });
 register('window.source', { label: 'Source monitor', keys: 'Shift+2', run: () => A.focusPanel('source') });
 register('window.timeline', { label: 'Timeline', keys: 'Shift+3', run: () => A.focusPanel('timeline') });
@@ -171,7 +173,7 @@ export const MENUS = [
   { label: 'Markers', items: ['mark.in', 'mark.out', 'mark.clip', '-', 'mark.gotoIn', 'mark.gotoOut', '-', 'mark.clearIn', 'mark.clearOut', 'mark.clearInOut', '-', 'marker.add', 'marker.next', 'marker.prev', 'marker.clear', 'marker.clearAll'] },
   { label: 'Graphics', items: ['text.new', 'tool.type'] },
   { label: 'View', items: ['view.proxies', '-', 'play.toggle', 'play.inToOut', 'play.back', 'play.stop', 'play.forward', '-', 'play.start', 'play.end'] },
-  { label: 'Window', items: ['window.project', 'window.source', 'window.timeline', 'window.program', 'window.effects'] },
+  { label: 'Window', items: ['window.ws.editing', 'window.ws.vertical', '-', 'window.project', 'window.source', 'window.timeline', 'window.program', 'window.effects'] },
   { label: 'Help', items: ['help.shortcuts'] },
 ];
 

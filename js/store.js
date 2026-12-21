@@ -38,6 +38,7 @@ export const state = {
   targets: { v: 'V1', a: 'A1' },   // tracks that receive insert, overwrite and paste
   proxies: true,       // preview with the small preview copies where a file has both
   focus: 'timeline',   // active panel: 'timeline' | 'program' | 'source' | 'project' | 'effects'
+  workspace: 'editing', // panel layout: 'editing' (monitors side by side) | 'vertical' (tall Program monitor)
   source: { mediaId: null, in: null, out: null, time: 0 },   // what the Source monitor shows
 };
 

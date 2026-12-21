@@ -143,6 +143,15 @@ button.mon-tc:hover { background: var(--raised); }
 @container mon-program (max-width: 520px) { .mon-pri-2, .mon-rate { display: none; } }
 @container mon-program (max-width: 300px) { .mon-right { display: none; } }
 
+/* Vertical workspace: the Program monitor is tall and narrow, so its controls take two rows (time and
+   view on top, buttons under) and keep every button instead of dropping them. */
+.ws-vertical #panel-program .mon-controls { container-name: mon-vertical; height: auto; flex-wrap: wrap; row-gap: 3px; padding: 5px 7px 6px; }
+.ws-vertical #panel-program .mon-left { order: 1; height: 24px; }
+.ws-vertical #panel-program .mon-right { order: 2; flex: 0 1 auto; height: 24px; }
+.ws-vertical #panel-program .mon-center { order: 3; flex: 1 0 100%; flex-wrap: wrap; justify-content: center; row-gap: 2px; }
+@container mon-vertical (max-width: 400px) { .mon-toggle-label { display: none; } .mon-toggle { padding: 0 4px; } }
+@container mon-vertical (max-width: 250px) { .mon-pri-4, .mon-rate { display: none; } }
+
 @container mon-source (max-width: 600px) { .mon-pri-4 { display: none; } }
 @container mon-source (max-width: 540px) { .mon-pri-3 { display: none; } }
 @container mon-source (max-width: 485px) { .mon-grip { display: none; } }

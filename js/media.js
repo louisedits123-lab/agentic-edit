@@ -43,7 +43,8 @@ export async function importFiles(files) {
   let relinked = 0;
   let big = 0;
   for (const file of files) {
-    const kind = kindOf(file);
+    // A file with no extension (some downloads have none) is taken for what the project expects under that name.
+    const kind = kindOf(file) || state.project.media.find((m) => m.name.toLowerCase() === file.name.toLowerCase())?.kind || null;
     if (!kind) { skipped.push(file.name); continue; }
     if (file.size > KEEP_MAX) big++;
     const same = (m) => m.name.toLowerCase() === file.name.toLowerCase();
@@ -360,7 +361,7 @@ async function attachBundled(m, blob) {
 
 // Connects a chosen file to an offline media entry, even if its name differs.
 export async function relinkTo(m, file) {
-  const kind = kindOf(file);
+  const kind = kindOf(file) || m.kind;   // a file with no extension is taken for the kind it stands in for
   if (!kind || (kind === 'audio') !== (m.kind === 'audio')) return false;
   const was = m.kind;
   if (m.kind !== 'audio') m.kind = kind;
