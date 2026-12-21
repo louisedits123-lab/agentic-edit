@@ -90,6 +90,7 @@ export function normalizeProject(raw) {
     ...(m.proxy ? { proxy: true } : {}), // a small preview copy; the original relinks by file name
     ...(typeof m.peaks === 'string' ? { peaks: m.peaks } : {}),   // path to a precomputed waveform
     ...(m.fps > 0 && m.fps < 1000 ? { fps: +m.fps } : {}),        // the file's own frame rate, when it was read
+    ...(Array.isArray(m.aka) ? { aka: m.aka.filter((n) => typeof n === 'string' && n).slice(0, 8) } : {}),   // other names the file goes by
     ...(typeof m.label === 'string' ? { label: m.label } : {}),   // colour chip in the Project panel
   })));
   const mediaIds = new Set(p.media.map((m) => m.id));

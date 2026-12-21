@@ -44,10 +44,10 @@ export async function importFiles(files) {
   let big = 0;
   for (const file of files) {
     // A file with no extension (some downloads have none) is taken for what the project expects under that name.
-    const kind = kindOf(file) || state.project.media.find((m) => m.name.toLowerCase() === file.name.toLowerCase())?.kind || null;
+    const same = (m) => namesOf(m).some((n) => n.toLowerCase() === file.name.toLowerCase());
+    const kind = kindOf(file) || state.project.media.find(same)?.kind || null;
     if (!kind) { skipped.push(file.name); continue; }
     if (file.size > KEEP_MAX) big++;
-    const same = (m) => m.name.toLowerCase() === file.name.toLowerCase();
     // A file of this name that is still loading (a preview copy arriving with the page) decides what this
     // file is for: its original, or something new. Wait for it rather than import a double.
     await settled((m) => same(m) || isOwnCopy(m, file));
@@ -64,7 +64,7 @@ export async function importFiles(files) {
       // "TCW_Intro_with_sound.mp4" in the project). If exactly one offline item matches once spaces,
       // underscores and punctuation are set aside, that is the one.
       const key = looseName(file.name);
-      const near = key ? state.project.media.filter((m) => m.kind === kind && waiting(m) && looseName(m.name) === key) : [];
+      const near = key ? state.project.media.filter((m) => m.kind === kind && waiting(m) && namesOf(m).some((n) => looseName(n) === key)) : [];
       if (near.length === 1) offline = near[0];
     }
     if (offline) {
@@ -88,6 +88,8 @@ export async function importFiles(files) {
 const isOwnCopy = (m, file) => !!m.src && m.src.split('/').pop().toLowerCase() === String(file.name || '').toLowerCase();
 const isOriginalFor = (m, file) => !!m.proxy && !isOwnCopy(m, file);
 
+// The names a media item answers to: its own, and any others the project lists for it (media.aka).
+const namesOf = (m) => [m.name, ...(m.aka || [])];
 // A file name with only its letters and digits, for telling that two spellings mean the same file.
 const looseName = (name) => String(name || '').normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 

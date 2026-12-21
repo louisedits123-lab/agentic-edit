@@ -214,9 +214,11 @@ async function fetchBundle() {
 // the file was renamed or relinked here.
 function adoptNames(saved, bundle) {
   const fresh = new Map((bundle.media || []).filter((m) => m && m.src).map((m) => [m.src, m.name]));
+  const other = new Map((bundle.media || []).filter((m) => m && Array.isArray(m.aka)).map((m) => [m.id, m.aka]));
   for (const m of saved.media || []) {
     const name = m && m.src && fresh.get(m.src);
     if (name && name !== m.name && m.name === String(m.src).split('/').pop()) m.name = name;
+    if (m && !m.aka && other.has(m.id)) m.aka = other.get(m.id);   // other names a file goes by, so it links under them
   }
 }
 
